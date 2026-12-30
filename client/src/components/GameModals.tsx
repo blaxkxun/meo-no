@@ -6,6 +6,7 @@ import {
   type CardType,
   type GameView,
   getCardDef,
+  sortHandCards,
 } from '@meo-no/shared';
 import { CardBack, PlayingCard } from './PlayingCard';
 import { HeldCardOverlay, type HeldCardState } from './HeldCardOverlay';
@@ -33,7 +34,7 @@ function groupCardStacks(cards: CardInstance[], prioritizeBombs = false): { type
   return stacks;
 }
 
-/** Shared internal frameless stacked card picker grid (zero scroll, ×N stack badges) */
+/** Shared internal frameless stacked card picker grid (smart auto-scaling, ZERO scroll, ×N stack badges) */
 function StackedCardPickGrid({
   cards,
   onPickCard,
@@ -49,10 +50,17 @@ function StackedCardPickGrid({
     () => groupCardStacks(cards, prioritizeBombs),
     [cards, prioritizeBombs]
   );
+  // Smartly adapt card size & grid density so even 20+ unique card types fit cleanly with ZERO scrollbars
+  const isVeryDense = stacks.length > 14;
   const cardSize: 'sm' | 'md' = stacks.length > 7 ? 'sm' : 'md';
 
   return (
-    <div className="w-full max-w-5xl flex items-center justify-center flex-wrap gap-4 sm:gap-5 px-2">
+    <div
+      className={[
+        'w-full flex items-center justify-center flex-wrap px-2',
+        isVeryDense ? 'max-w-6xl gap-2.5 sm:gap-3' : 'max-w-5xl gap-4 sm:gap-5',
+      ].join(' ')}
+    >
       {stacks.map((stack) => {
         const count = stack.cards.length;
         const topCard = stack.cards[0];
@@ -63,8 +71,11 @@ function StackedCardPickGrid({
           <div
             key={stack.type}
             onClick={() => onPickCard(topCard.id)}
-            className="relative group cursor-pointer transition-transform duration-150 hover:-translate-y-2 hover:scale-105"
-            title={`${actionVerb} 1 lá ${def.name} (đang có ${count} lá)`}
+            className={[
+              'relative group cursor-pointer transition-transform duration-150 hover:-translate-y-2 hover:scale-105 hover:z-20',
+              isVeryDense ? 'scale-[0.92]' : '',
+            ].join(' ')}
+            title={`${actionVerb} 1 lá ${def.name} (có ${count} lá)`}
           >
             {count >= 3 && (
               <div
@@ -1157,38 +1168,74 @@ export function GuessCardModal({
   );
 }
 
-/* 8. Discard Pick Modal (Combo 5 lá Mèo thường khác nhau) */
+/* 8. Discard Pick Modal (Combo 5 lá Mèo khác nhau) — Frameless blurred overlay, smart stacked ×N, zero scroll, 20s timer */
 export function DiscardPickModal({
   cards,
+  endsAt,
+  durationSeconds,
   onPick,
 }: {
   cards: CardInstance[];
+  endsAt: number;
+  durationSeconds: number;
   onPick: (cardId: string) => void;
 }) {
-  const reversed = [...cards].reverse();
+  const [nowMs, setNowMs] = useState(Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 80);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Smartly sort discard cards by strategic order (Defuse -> Nope -> Attack -> Legendary -> Cats)
+  // so players immediately spot the most valuable cards without scanning a messy list!
+  const sortedDiscard = useMemo(() => sortHandCards(cards), [cards]);
+
+  const remainMs = Math.max(0, endsAt - nowMs);
+  const remainSec = (remainMs / 1000).toFixed(1);
+  const pct = Math.min(100, (remainMs / (durationSeconds * 1000)) * 100);
+  const urgent = remainMs <= 5000;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div className="w-full max-w-2xl max-h-[82vh] flex flex-col pixel-panel bg-[#1b1226] p-6 shadow-2xl text-center">
-        <div className="inline-flex mx-auto items-center gap-1.5 bg-amber-400/20 border border-amber-300 px-3 py-1 text-xs font-bold text-amber-200 mb-2">
-          <Sparkles className="w-3.5 h-3.5" /> Combo 5 Lá Mèo Khác Nhau!
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 sm:p-6 bg-black/78 backdrop-blur-md select-none"
+    >
+      <div className="w-full max-w-2xl text-center mb-5">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/25 px-3.5 py-1 text-xs font-extrabold text-amber-200 border border-amber-300/45 mb-2 shadow">
+          <Sparkles className="w-3.5 h-3.5" /> Combo 5 Lá Mèo Khác Nhau • Sấp bài bỏ ({cards.length} lá)
         </div>
-        <h3 className="font-display text-xl text-amber-100">Chọn 1 lá từ sấp bài bỏ</h3>
-        <p className="text-xs text-amber-100/75 mt-1 mb-4">
-          Bấm vào bất kỳ lá bài nào bên dưới để lấy thẳng lên tay bạn!
+
+        <div className="flex items-center justify-center gap-3 mb-2">
+          <h3 className="font-display text-3xl sm:text-4xl text-white drop-shadow-[0_3px_0_rgba(0,0,0,0.9)]">
+            Chọn 1 Lá Từ Sấp Bài Bỏ
+          </h3>
+          <span
+            className={[
+              'rounded-lg px-3 py-1 text-sm font-pixel border-2 border-black shadow-[2px_2px_0_#000]',
+              urgent ? 'bg-red-600 text-white animate-pulse' : 'bg-amber-400 text-zinc-950',
+            ].join(' ')}
+          >
+            ⏱ {remainSec}s
+          </span>
+        </div>
+
+        <p className="text-sm sm:text-base font-semibold text-white/95 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+          Bấm vào <strong className="text-amber-300">1 lá bài bất kỳ</strong> bên dưới để lấy thẳng lên tay bạn (các lá giống nhau đã được gom gọn).
         </p>
-        <div className="flex-1 overflow-y-auto grid grid-cols-3 sm:grid-cols-4 gap-3 justify-items-center p-2">
-          {reversed.map((card) => (
-            <div key={card.id} className="hover:scale-105 transition-transform">
-              <PlayingCard
-                type={card.type}
-                size="sm"
-                showHint={false}
-                onClick={() => onPick(card.id)}
-              />
-            </div>
-          ))}
+
+        <div className="mx-auto mt-3 h-2 w-full max-w-md bg-white/15 border border-black/80 overflow-hidden rounded-full">
+          <div
+            className={[
+              'h-full transition-all duration-75',
+              urgent ? 'bg-red-500' : 'bg-gradient-to-r from-amber-400 to-yellow-200',
+            ].join(' ')}
+            style={{ width: `${pct}%` }}
+          />
         </div>
       </div>
+
+      <StackedCardPickGrid cards={sortedDiscard} onPickCard={onPick} actionVerb="Lấy" />
     </div>
   );
 }

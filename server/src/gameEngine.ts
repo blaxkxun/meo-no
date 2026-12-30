@@ -1230,12 +1230,27 @@ export class MeoNoRoom {
       );
       this.combo5ExcludedIds.clear();
       if (eligible.length > 0) {
+        const pickWindowSec = 20;
+        this.clearInteractionTimer();
         this.interaction = {
           type: 'DISCARD_PICK',
           playerId: actor.playerId,
           discardCards: eligible.map((c) => ({ ...c })),
+          endsAt: Date.now() + pickWindowSec * 1000,
+          durationSeconds: pickWindowSec,
         };
-        this.addLog(`🌟 ${actor.name} đang chọn 1 lá bài từ sấp bài bỏ...`, 'success');
+        if (!actor.isBot) {
+          this.interactionTimer = setTimeout(() => {
+            const fallback = eligible[crypto.randomInt(0, eligible.length)];
+            if (fallback) {
+              this.discardPick(actor.playerId, fallback.id, true);
+            }
+          }, pickWindowSec * 1000);
+        }
+        this.addLog(
+          `🌟 ${actor.name} đang chọn 1 lá bài từ sấp bài bỏ (tối đa ${pickWindowSec}s)...`,
+          'success'
+        );
       } else {
         this.resetTurnTimer();
       }
@@ -2158,13 +2173,18 @@ export class MeoNoRoom {
     return { ok: true };
   }
 
-  public discardPick(playerId: string, cardId: string): { ok: boolean; error?: string } {
+  public discardPick(
+    playerId: string,
+    cardId: string,
+    isAuto = false
+  ): { ok: boolean; error?: string } {
     const inter = this.interaction;
     if (!inter || inter.type !== 'DISCARD_PICK' || inter.playerId !== playerId) {
       return { ok: false, error: 'Không phải lúc chọn bài từ sấp bài bỏ!' };
     }
     const actor = this.getPlayer(playerId);
     if (!actor || !actor.alive) {
+      this.clearInteractionTimer();
       this.interaction = null;
       this.resetTurnTimer();
       this.emitState();
@@ -2176,12 +2196,14 @@ export class MeoNoRoom {
     }
     const idx = this.discardPile.findIndex((c) => c.id === cardId);
     if (idx === -1) {
+      this.clearInteractionTimer();
       this.interaction = null;
       this.resetTurnTimer();
       this.emitState();
       return { ok: false, error: 'Không tìm thấy lá bài trong sấp bỏ!' };
     }
 
+    this.clearInteractionTimer();
     const [taken] = this.discardPile.splice(idx, 1);
     delete taken.angle;
     delete taken.offsetX;
@@ -2193,7 +2215,9 @@ export class MeoNoRoom {
     actor.hand = sortHandCards([...actor.hand, taken]);
     this.interaction = null;
     this.addLog(
-      `🌟 ${actor.name} đã lấy lại lá [${getCardDef(taken.type).name}] từ sấp bài bỏ!`,
+      isAuto
+        ? `⏰ Hết 20s — tự động chọn lá [${getCardDef(taken.type).name}] từ sấp bài bỏ cho ${actor.name}!`
+        : `🌟 ${actor.name} đã lấy lại lá [${getCardDef(taken.type).name}] từ sấp bài bỏ!`,
       'success'
     );
     this.emitSfx('steal');
@@ -2263,6 +2287,11 @@ export class MeoNoRoom {
         visibleInteraction = {
           ...this.interaction,
           chosenCard: undefined,
+        };
+      } else if (this.interaction.type === 'DISCARD_PICK') {
+        visibleInteraction = {
+          ...this.interaction,
+          discardCards: [],
         };
       } else {
         visibleInteraction = this.interaction;

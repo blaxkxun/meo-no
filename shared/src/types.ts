@@ -153,6 +153,8 @@ export type InteractionPrompt =
       type: 'DISCARD_PICK';
       playerId: string;
       discardCards: CardInstance[];
+      endsAt: number; // Max 20s to choose a card from discard pile
+      durationSeconds: number;
     };
 
 export interface PeekModalData {

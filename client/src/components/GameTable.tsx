@@ -2906,6 +2906,8 @@ export function GameTable({
       {game.interaction?.type === 'DISCARD_PICK' && game.interaction.playerId === game.myPlayerId && (
         <DiscardPickModal
           cards={game.interaction.discardCards}
+          endsAt={game.interaction.endsAt}
+          durationSeconds={game.interaction.durationSeconds}
           onPick={onDiscardPick}
         />
       )}
