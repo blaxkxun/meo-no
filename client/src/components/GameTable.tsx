@@ -252,6 +252,12 @@ export function GameTable({
     id: string;
     subtitle: string;
   } | null>(null);
+  const [starterBanner, setStarterBanner] = useState<{ name: string; isMe: boolean } | null>(() => {
+    if (game.status !== 'PLAYING' || !game.currentTurnPlayerId) return null;
+    const starter = game.players.find((p) => p.playerId === game.currentTurnPlayerId);
+    if (!starter) return null;
+    return { name: starter.name, isMe: starter.playerId === game.myPlayerId };
+  });
   const prevHandIdsRef = useRef<Set<string> | null>(null);
   const cardFlashTimersRef = useRef<Map<string, number>>(new Map());
   const processedAnimIdsRef = useRef<Set<string>>(new Set());
@@ -267,6 +273,13 @@ export function GameTable({
 
   // Auto-sorted hand so identical regular cat cards are ALWAYS grouped side-by-side
   const sortedHand = useMemo(() => sortHandCards(game.myHand), [game.myHand]);
+
+  // Auto-dismiss match-start random turn announcement banner cleanly after 2.1s
+  useEffect(() => {
+    if (!starterBanner) return;
+    const tid = window.setTimeout(() => setStarterBanner(null), 2100);
+    return () => window.clearTimeout(tid);
+  }, [starterBanner]);
 
   // Clean up all independent card flash timers on unmount (e.g. when starting a new match)
   useEffect(() => {
@@ -2229,6 +2242,22 @@ export function GameTable({
             <button onClick={onClearError} className="ml-1 text-red-300 hover:text-white cursor-pointer">
               <X className="w-3.5 h-3.5" />
             </button>
+          </div>
+        )}
+
+        {/* Random Starting Player Announcement Banner at Match Start */}
+        {starterBanner && !errorMsg && (
+          <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-50 animate-arcane-burst">
+            <div className="rounded-2xl bg-gradient-to-r from-[#1b122b]/95 via-[#281b40]/95 to-[#1b122b]/95 px-6 py-3 border-2 border-amber-300 shadow-[0_0_38px_rgba(250,204,21,0.65)] text-center">
+              <div className="text-[11px] font-black uppercase tracking-wider text-amber-300">
+                🎲 Bốc thăm ngẫu nhiên lượt đầu
+              </div>
+              <div className="font-display text-xl sm:text-2xl text-white mt-0.5 drop-shadow-[0_2px_0_#000]">
+                {starterBanner.isMe
+                  ? 'BẠN ĐI ĐẦU TIÊN!'
+                  : `${starterBanner.name} ĐI ĐẦU TIÊN!`}
+              </div>
+            </div>
           </div>
         )}
         {/* Dedicated arrow anchor for MY seat right on the bottom tabletop rim —

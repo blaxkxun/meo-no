@@ -565,6 +565,33 @@ export const EXPANSION_CARD_TYPES: CardType[] = [
   'SUPER_CAT',
 ];
 
+/** Action cards scaled dynamically to (N - 1) copies based on player count N. */
+export const N_MINUS_1_CARD_TYPES: CardType[] = [
+  'SHORT_FUTURE',
+  'STEAL',
+  'NOPE',
+  'ATTACK',
+  'SKIP',
+  'FAVOR',
+  'SHUFFLE',
+  'SEE_FUTURE',
+];
+
+/**
+ * Computes the exact copy count of a card type for a match with `playerCount` players.
+ * - EXPLODING_KITTEN: N - 1
+ * - DEFUSE (total including dealt starting hands): N + 2
+ * - N_MINUS_1_CARD_TYPES: N - 1
+ * - All other cards: fixed CARD_DEFINITIONS[type].deckCount
+ */
+export function getDeckCountForPlayers(type: CardType, playerCount: number): number {
+  const n = Math.max(2, playerCount);
+  if (type === 'EXPLODING_KITTEN') return Math.max(1, n - 1);
+  if (type === 'DEFUSE') return n + 2;
+  if (N_MINUS_1_CARD_TYPES.includes(type)) return Math.max(1, n - 1);
+  return CARD_DEFINITIONS[type].deckCount;
+}
+
 export const NON_COPYABLE_TYPES: CardType[] = [
   'NOPE',
   'DEFUSE',

@@ -24,6 +24,7 @@ import {
   canPlayerPlayCounter,
   canPlayerPlayNope,
   getCardDef,
+  getDeckCountForPlayers,
   isCatCard,
   sortHandCards,
 } from '@meo-no/shared';
@@ -117,6 +118,8 @@ export class MeoNoRoom {
 
   /** Tracks IDs of cards just played in COMBO_5 so they cannot be picked back immediately */
   private combo5ExcludedIds = new Set<string>();
+  /** Remembers previous match's starting player to prevent the same player going first back-to-back */
+  private lastStarterId: string | null = null;
   /** Per-player emoji cooldown timestamps (ms) to prevent spam */
   private emojiCooldowns = new Map<string, number>();
 
@@ -523,11 +526,7 @@ export class MeoNoRoom {
     for (const type of allTypes) {
       if (type === 'EXPLODING_KITTEN' || type === 'DEFUSE') continue;
       if (!this.settings.includeExpansion && EXPANSION_CARD_TYPES.includes(type)) continue;
-      // Scale future-peeking cards relative to player count:
-      // SEE_FUTURE = N + 1, SHORT_FUTURE = N + 2
-      let count = CARD_DEFINITIONS[type].deckCount;
-      if (type === 'SEE_FUTURE') count = playerCount + 1;
-      else if (type === 'SHORT_FUTURE') count = playerCount + 2;
+      const count = getDeckCountForPlayers(type, playerCount);
       for (let i = 0; i < count; i++) {
         drawPool.push(makeCard(type));
       }
@@ -547,13 +546,14 @@ export class MeoNoRoom {
       p.hand = sortHandCards(p.hand);
     }
 
-    // Total DEFUSE cards = playerCount + 2 (each player starts with 1, exactly 2 extra go into deck)
-    const extraDefuseCount = 2;
+    // Total DEFUSE cards (including 1 in each player's starting hand) = N + 2 -> 2 extra in deck
+    const totalDefuse = getDeckCountForPlayers('DEFUSE', playerCount);
+    const extraDefuseCount = Math.max(0, totalDefuse - playerCount);
     for (let i = 0; i < extraDefuseCount; i++) {
       drawPool.push(makeCard('DEFUSE'));
     }
 
-    const kittenCount = Math.max(1, playerCount - 1);
+    const kittenCount = getDeckCountForPlayers('EXPLODING_KITTEN', playerCount);
     for (let i = 0; i < kittenCount; i++) {
       drawPool.push(makeCard('EXPLODING_KITTEN'));
     }
@@ -561,17 +561,27 @@ export class MeoNoRoom {
     shuffleInPlace(drawPool);
     this.deck = drawPool;
 
-    const starterIdx = crypto.randomInt(0, playerCount);
-    this.currentTurnPlayerId = this.players[starterIdx].playerId;
+    // Fair cryptographic random starting player (avoids repeating the exact same starter back-to-back)
+    const eligibleStarters =
+      this.lastStarterId && playerCount >= 2
+        ? this.players.filter((p) => p.playerId !== this.lastStarterId)
+        : this.players;
+    const starterPool = eligibleStarters.length > 0 ? eligibleStarters : this.players;
+    const starter = starterPool[crypto.randomInt(0, starterPool.length)];
+    this.lastStarterId = starter.playerId;
+    this.currentTurnPlayerId = starter.playerId;
     this.status = 'PLAYING';
     this.resetTurnTimer();
 
     this.addLog(
-      `Trận đấu bắt đầu! Bộ bài có ${this.deck.length} lá (${kittenCount} Mèo Nổ, ${playerCount + 2} Gỡ Bom${this.settings.includeExpansion ? ' + Bộ mở rộng' : ''}).`,
+      `Trận đấu bắt đầu! Bộ bài có ${this.deck.length} lá (${kittenCount} Mèo Nổ, ${totalDefuse} Gỡ Bom${this.settings.includeExpansion ? ' + Bộ mở rộng' : ''}).`,
       'success'
     );
-    this.addLog(`Lượt đầu tiên thuộc về ${this.players[starterIdx].name}.`, 'info');
+    this.addLog(`🎲 Bốc thăm ngẫu nhiên: ${starter.name} đi lượt đầu tiên!`, 'info');
     this.emitSfx('shuffle');
+    if (!starter.isBot) {
+      this.emitSfx('turn', starter.playerId);
+    }
     this.emitState();
     return { ok: true };
   }

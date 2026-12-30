@@ -1,5 +1,10 @@
 import { X, Sparkles } from 'lucide-react';
-import { CARD_DEFINITIONS, EXPANSION_CARD_TYPES, type CardType } from '@meo-no/shared';
+import {
+  CARD_DEFINITIONS,
+  EXPANSION_CARD_TYPES,
+  N_MINUS_1_CARD_TYPES,
+  type CardType,
+} from '@meo-no/shared';
 import { CardArt } from './CardArt';
 
 interface RulesDrawerProps {
@@ -52,8 +57,9 @@ export function RulesDrawer({ open, onClose }: RulesDrawerProps) {
             <div className="space-y-2">
               {EXPANSION_CARD_TYPES.map((type) => {
                 const def = CARD_DEFINITIONS[type];
-                const qtyLabel =
-                  type === 'SHORT_FUTURE' ? 'N + 2 lá' : `${def.deckCount} lá`;
+                const qtyLabel = N_MINUS_1_CARD_TYPES.includes(type)
+                  ? 'N - 1 lá'
+                  : `${def.deckCount} lá`;
                 return (
                   <div
                     key={type}
@@ -90,13 +96,11 @@ export function RulesDrawer({ open, onClose }: RulesDrawerProps) {
               {BASE_TYPES.map((type) => {
                 const def = CARD_DEFINITIONS[type];
                 const qtyLabel =
-                  type === 'EXPLODING_KITTEN'
+                  type === 'EXPLODING_KITTEN' || N_MINUS_1_CARD_TYPES.includes(type)
                     ? 'N - 1 lá'
                     : type === 'DEFUSE'
                       ? 'N + 2 lá (mỗi người 1 + 2 trong sấp)'
-                      : type === 'SEE_FUTURE'
-                        ? 'N + 1 lá'
-                        : `${def.deckCount} lá`;
+                      : `${def.deckCount} lá`;
                 return (
                   <div
                     key={type}

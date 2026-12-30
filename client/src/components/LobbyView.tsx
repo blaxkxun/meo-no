@@ -23,6 +23,7 @@ import {
   AVATAR_OPTIONS,
   CARD_DEFINITIONS,
   EXPANSION_CARD_TYPES,
+  getDeckCountForPlayers,
   type CardType,
   type GameView,
   type PlayerIdentity,
@@ -72,20 +73,19 @@ function estimateDeckSummary(playerCount: number, includeExpansion: boolean) {
   for (const type of Object.keys(CARD_DEFINITIONS) as CardType[]) {
     if (type === 'EXPLODING_KITTEN' || type === 'DEFUSE') continue;
     if (!includeExpansion && EXPANSION_CARD_TYPES.includes(type)) continue;
-    if (type === 'SEE_FUTURE') pool += n + 1;
-    else if (type === 'SHORT_FUTURE') pool += n + 2;
-    else pool += CARD_DEFINITIONS[type].deckCount;
+    pool += getDeckCountForPlayers(type, n);
   }
   const dealt = n * 7;
-  const bombs = Math.max(1, n - 1);
-  const extraDefuse = 2;
+  const bombs = getDeckCountForPlayers('EXPLODING_KITTEN', n);
+  const totalDefuse = getDeckCountForPlayers('DEFUSE', n);
+  const extraDefuse = Math.max(0, totalDefuse - n);
   const drawPileSize = Math.max(0, pool - dealt + bombs + extraDefuse);
   return {
     drawPileSize,
     bombs,
-    totalDefuse: n + 2,
-    seeFuture: n + 1,
-    shortFuture: includeExpansion ? n + 2 : 0,
+    totalDefuse,
+    seeFuture: getDeckCountForPlayers('SEE_FUTURE', n),
+    shortFuture: includeExpansion ? getDeckCountForPlayers('SHORT_FUTURE', n) : 0,
   };
 }
 
