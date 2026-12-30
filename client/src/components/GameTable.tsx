@@ -48,6 +48,7 @@ import {
   type ActiveEmojiBubble,
   type ActiveExplosion,
   type ActiveFlight,
+  type ActiveLandEffect,
   type ActiveSwordStrike,
 } from './FlyingCardLayer';
 import { playBombTick, playSfx } from '../lib/sound';
@@ -217,6 +218,11 @@ export function GameTable({
 }: GameTableProps) {
   const tableRef = useRef<HTMLDivElement | null>(null);
   const cardSlotRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const cardVisualRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const analogHoverRef = useRef<number | null>(null);
+  const cardPhysicsRef = useRef<
+    Map<string, { x: number; vx: number; y: number; vy: number; rot: number; vrot: number }>
+  >(new Map());
   const dragPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const suppressRootClickRef = useRef(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -235,7 +241,9 @@ export function GameTable({
   const [quakeHeavy, setQuakeHeavy] = useState(false);
   const [isShufflingDeck, setIsShufflingDeck] = useState(false);
   const [flights, setFlights] = useState<ActiveFlight[]>([]);
+  const [landEffects, setLandEffects] = useState<ActiveLandEffect[]>([]);
   const [swordStrikes, setSwordStrikes] = useState<ActiveSwordStrike[]>([]);
+  const lastPlayTimeRef = useRef<number>(0);
   const [explosions, setExplosions] = useState<ActiveExplosion[]>([]);
   const [emojiBubbles, setEmojiBubbles] = useState<ActiveEmojiBubble[]>([]);
   const [newCardIds, setNewCardIds] = useState<Record<string, number>>({});
@@ -500,9 +508,20 @@ export function GameTable({
           );
         }
 
+        // Measure time interval between consecutive played cards for Dust / Pixel Fire (<2s) / Pixel Lightning (<1s)
+        const nowPlay = Date.now();
+        const deltaMs = lastPlayTimeRef.current > 0 ? nowPlay - lastPlayTimeRef.current : Infinity;
+        lastPlayTimeRef.current = nowPlay;
+        const landTier: ActiveLandEffect['tier'] =
+          deltaMs < 1000 ? 'lightning' : deltaMs < 2000 ? 'fire' : 'dust';
+        const landDurationMs =
+          landTier === 'fire' ? 1250 : landTier === 'lightning' ? 960 : 720;
+
         for (let i = 0; i < count; i++) {
           const delay = i * 65;
           const flightId = `${ev.id}_${i}`;
+          const landX = to.x + (Math.random() * 14 - 7);
+          const landY = to.y + (Math.random() * 14 - 7);
           window.setTimeout(() => {
             const item: ActiveFlight = {
               id: flightId,
@@ -511,8 +530,8 @@ export function GameTable({
               copiedType: ev.copiedType,
               fromX: from.x + (i - (count - 1) / 2) * 18,
               fromY: from.y,
-              toX: to.x + (Math.random() * 14 - 7),
-              toY: to.y + (Math.random() * 14 - 7),
+              toX: landX,
+              toY: landY,
               fromRot: (i - (count - 1) / 2) * 8,
               toRot: Math.round(Math.random() * 20 - 10),
             };
@@ -520,6 +539,20 @@ export function GameTable({
             window.setTimeout(() => {
               setFlights((prev) => prev.filter((x) => x.id !== flightId));
             }, 560);
+
+            // Trigger touchdown Dust / Fire / Lightning right as the last card of this play lands on the table
+            if (i === count - 1) {
+              const fxId = `${ev.id}_land`;
+              window.setTimeout(() => {
+                setLandEffects((prev) => [
+                  ...prev,
+                  { id: fxId, x: landX, y: landY, tier: landTier },
+                ]);
+                window.setTimeout(() => {
+                  setLandEffects((prev) => prev.filter((x) => x.id !== fxId));
+                }, landDurationMs);
+              }, 350);
+            }
           }, delay);
         }
       } else if (ev.kind === 'DRAW') {
@@ -999,25 +1032,52 @@ export function GameTable({
     setHoveredTargetId(null);
 
     setSelectedIds((prev) => {
+      // Clicking an already-selected card deselects it
       if (prev.includes(card.id)) {
         return prev.filter((id) => id !== card.id);
       }
-      // Smart Cat Combo selection: allow stacking same cats (up to 3) OR distinct cats (up to 5)!
-      if (isCatCard(card.type) && prev.length > 0 && prev.length < 5) {
-        const existingCards = prev
-          .map((id) => sortedHand.find((c) => c.id === id))
-          .filter((c): c is CardInstance => Boolean(c));
-        const allPrevAreCats = existingCards.every((c) => isCatCard(c.type));
-        if (allPrevAreCats) {
-          const sameCat = existingCards.every((c) => c.type === card.type);
-          const allDistinct =
-            new Set(existingCards.map((c) => c.type)).size === existingCards.length &&
-            !existingCards.some((c) => c.type === card.type);
-          if ((sameCat && existingCards.length < 3) || allDistinct) {
-            return [...prev, card.id];
-          }
-        }
+
+      // Functional (non-cat) cards can ONLY be selected 1 at a time; selecting another replaces previous
+      if (!isCatCard(card.type) || prev.length === 0) {
+        return [card.id];
       }
+
+      const existingCards = prev
+        .map((id) => sortedHand.find((c) => c.id === id))
+        .filter((c): c is CardInstance => Boolean(c));
+
+      // If previous selection was a functional card, replace it with this regular cat card
+      if (!existingCards.every((c) => isCatCard(c.type))) {
+        return [card.id];
+      }
+
+      const allSameCat = existingCards.every((c) => c.type === existingCards[0].type);
+
+      // Pair of 2 identical regular cats: ONLY allow adding a 3rd identical cat (cannot add a different cat type!)
+      if (existingCards.length === 2 && allSameCat) {
+        return card.type === existingCards[0].type ? [...prev, card.id] : prev;
+      }
+
+      // Complete Trio of 3 identical regular cats: already a full 3-of-a-kind, do not add a 4th card
+      if (existingCards.length === 3 && allSameCat) {
+        return prev;
+      }
+
+      // 1 regular cat -> can pair with identical cat OR start building 5 distinct cats
+      if (existingCards.length === 1) {
+        return [...prev, card.id];
+      }
+
+      // Building 5 distinct regular cats (2..4 distinct cats selected so far)
+      const distinctTypes = new Set(existingCards.map((c) => c.type));
+      if (
+        distinctTypes.size === existingCards.length &&
+        existingCards.length < 5 &&
+        !distinctTypes.has(card.type)
+      ) {
+        return [...prev, card.id];
+      }
+
       return [card.id];
     });
   };
@@ -1182,16 +1242,31 @@ export function GameTable({
     const beginDrag = () => {
       if (startedDrag || finished || !canGrab) return;
       startedDrag = true;
+      analogHoverRef.current = null;
       setHoveredCardId(null);
+
+      // Compute card's exact visual center so rubber-band stretch starts cleanly from the hand card
+      const cardIdx = sortedHand.findIndex((c) => c.id === card.id);
+      const visualEl = cardIdx >= 0 ? cardVisualRefs.current[cardIdx] : null;
+      const vRect = visualEl?.getBoundingClientRect();
+      const cardCenterX = vRect ? vRect.left + vRect.width / 2 : startX;
+      const cardCenterY = vRect ? vRect.top + vRect.height / 2 : startY;
+
+      // Measure bottom rim of tabletop play-mat -> tether snaps free once pointer crosses onto table!
+      const matEl = tableRef.current?.querySelector<HTMLElement>('[data-table-zone="play-mat"]');
+      const matRect = matEl?.getBoundingClientRect();
+      const tetherReleaseY = matRect ? matRect.bottom + 12 : Math.max(120, cardCenterY - 120);
+
       const hit = hitTestPoint(dragPointerRef.current.x, dragPointerRef.current.y);
       setDragOverOppId(hit.opp?.playerId ?? null);
       setDragOverCenter(hit.inCenter);
       setHeldDrag({
         cards: draggedCards,
         ids,
-        startX,
-        startY,
+        startX: cardCenterX,
+        startY: cardCenterY,
         isOverValidZone: Boolean(hit.opp || hit.inCenter),
+        tetherReleaseY,
       });
     };
 
@@ -1337,40 +1412,223 @@ export function GameTable({
             ? -78
             : -88;
 
+  // Refs synced each render so the 60/120fps hand spring-velocity loop reads fresh values without restarting
+  const handStateRef = useRef({
+    cards: sortedHand,
+    selectedIds,
+    overlapPx,
+    heldIds: heldDrag?.ids ?? ([] as string[]),
+  });
+  handStateRef.current = {
+    cards: sortedHand,
+    selectedIds,
+    overlapPx,
+    heldIds: heldDrag?.ids ?? [],
+  };
+
   /**
-   * Exact Left-Half Resting Hit-Zone Hover Rule:
-   * - Hover does NOT lift the card; it only brings the card to top z-index so its full face is visible.
-   * - Hovering card `i` activates only inside card `i`'s resting exposed left strip [left_i, left_{i+1}).
-   * - Sliding right into [left_{i+1}, ...) immediately switches hover to card `i+1` even when card `i`
-   *   is visually drawn on top of card `i+1`'s left half!
+   * 60/120fps Spring-Velocity Analog Wave Hand Physics:
+   * - Hovered card rises ~12% (-21px); left & right neighbors rise smoothly like an analog wave
+   *   tapering with distance.
+   * - Cards to the right of the analog cursor push progressively rightward to expose the hovered card.
+   * - Selected cards stay lifted at full hover height (-21px), while all other cards continue riding the wave.
+   * - Every card moves with true spring velocity (momentum + subtle velocity-coupled tilt).
+   */
+  useEffect(() => {
+    let rafId = 0;
+    let lastTime = performance.now();
+
+    const step = (now: number) => {
+      const dt = Math.min(1.8, Math.max(0.35, (now - lastTime) / 16.667));
+      lastTime = now;
+
+      const { cards, selectedIds: selIds, overlapPx: ovPx, heldIds } = handStateRef.current;
+      const count = cards.length;
+      if (count > 0) {
+        const analogH = heldIds.length > 0 ? null : analogHoverRef.current;
+        const selectedSet = new Set(selIds);
+        const physicsMap = cardPhysicsRef.current;
+
+        // Clean stale card entries from previous turns
+        if (physicsMap.size > count + 12) {
+          const validIds = new Set(cards.map((c) => c.id));
+          for (const key of physicsMap.keys()) {
+            if (!validIds.has(key)) physicsMap.delete(key);
+          }
+        }
+
+        const mid = (count - 1) / 2;
+        const maxAngle = Math.min(18, Math.max(0, (count - 1) * 2.1));
+        // Adaptive reveal gap: clears full overlap so hovered card is 100% visible while
+        // guaranteeing cursor stays inside card i+1 when stepping right (capped at 96px < 126px card width)
+        const revealGap = Math.min(96, Math.max(24, -ovPx + 6));
+
+        // Strictly monotonic critically-damped exponential tracking (ZERO overshoot / ZERO bounce on hover!)
+        const alphaPos = 1 - Math.pow(0.72, dt);
+        const alphaRot = 1 - Math.pow(0.76, dt);
+
+        for (let i = 0; i < count; i++) {
+          const card = cards[i];
+          const el = cardVisualRefs.current[i];
+          if (!el) continue;
+
+          const t = count > 1 ? (i - mid) / mid : 0;
+          const baseRot = t * maxAngle;
+          const baseY = t * t * Math.min(22, count * 1.8);
+
+          // 1. Continuous analog wave lift:
+          //    - Hovered crest (d=0): -45px (25% of 178px card height)
+          //    - Immediate neighbors (|d|=1): -12.5px (7% of card height above resting position)
+          //    - Further cards (|d|>=2): smoothly fades to 0
+          let waveLift = 0;
+          let pushX = 0;
+          let straighten = 0;
+
+          if (analogH !== null) {
+            const d = i - analogH;
+            const gauss = Math.exp(-(d * d) / 0.78);
+            waveLift = -45 * gauss;
+            straighten = 0.55 * Math.exp(-(d * d) / 0.5);
+
+            if (d > 0.05) {
+              // Smooth sigmoid push-right so immediate right neighbor clears 100% of hovered card
+              const s = Math.min(1, Math.max(0, (d - 0.05) / 0.8));
+              const smooth = s * s * (3 - 2 * s);
+              const packDecay = Math.pow(0.84, Math.max(0, d - 1));
+              pushX = revealGap * smooth * packDecay;
+            } else if (d < -0.15) {
+              pushX = -5 * Math.exp(-((d + 1) * (d + 1)) / 2.0);
+            }
+          }
+
+          // 2. Selected cards stay locked at full 25% lifted height (-45px) together
+          const isSelected = selectedSet.has(card.id);
+          const liftY = isSelected ? Math.min(-45, waveLift - 2) : waveLift;
+          const targetY = baseY + liftY;
+          const targetX = pushX;
+
+          let st = physicsMap.get(card.id);
+          if (!st) {
+            st = { x: targetX, vx: 0, y: targetY, vy: 0, rot: baseRot, vrot: 0 };
+            physicsMap.set(card.id, st);
+          }
+
+          // Smooth velocity tracking with ZERO overshoot / ZERO bounce even on rapid mouse sweeps
+          const nextX = st.x + (targetX - st.x) * alphaPos;
+          const nextY = st.y + (targetY - st.y) * alphaPos;
+          st.vx = (nextX - st.x) / dt;
+          st.vy = (nextY - st.y) / dt;
+          st.x = nextX;
+          st.y = nextY;
+
+          const velTilt = Math.max(-2.6, Math.min(2.6, st.vx * 0.16));
+          const targetRot = baseRot * (1 - straighten) + velTilt;
+          st.rot = st.rot + (targetRot - st.rot) * alphaRot;
+
+          el.style.transform = `translate3d(${st.x.toFixed(2)}px, ${st.y.toFixed(2)}px, 0) rotate(${st.rot.toFixed(2)}deg)`;
+        }
+      }
+
+      rafId = window.requestAnimationFrame(step);
+    };
+
+    rafId = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
+
+  /**
+   * Pixel-Accurate Visual Hit-Test + Continuous Analog Wave Hover Mapping:
+   * - Tests directly against the ACTUAL rendered card bounding boxes (`cardVisualRefs`) in visual
+   *   top-to-bottom z-order, eliminating both far-away phantom hover (few cards) and right-shift
+   *   offset (many cards).
+   * - Smoothly interpolates analog position inside the hit card's visual strip (and bridges the
+   *   tiny push-apart seam between adjacent cards) for a silky, accurate wave at any hand size 1..20.
    */
   const handleHandMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (heldDrag) return;
     const count = sortedHand.length;
     if (count === 0) {
+      analogHoverRef.current = null;
       if (hoveredCardId !== null) setHoveredCardId(null);
       return;
     }
 
     const x = e.clientX;
     const y = e.clientY;
-    const rects = cardSlotRefs.current.slice(0, count).map((el) => el?.getBoundingClientRect() ?? null);
+    const vRects = cardVisualRefs.current
+      .slice(0, count)
+      .map((el) => el?.getBoundingClientRect() ?? null);
 
-    let matchedId: string | null = null;
-    for (let i = 0; i < count; i++) {
-      const r = rects[i];
-      if (!r) continue;
-      const nextR = i < count - 1 ? rects[i + 1] : null;
-      const zoneLeft = r.left;
-      const zoneRight = nextR ? Math.min(r.right, nextR.left) : r.right;
-      const inX = i === count - 1 ? x >= zoneLeft && x <= zoneRight : x >= zoneLeft && x < zoneRight;
-      const inY = y >= r.top - 28 && y <= r.bottom + 18;
-      if (inX && inY) {
-        matchedId = sortedHand[i].id;
+    // Build visual z-order check list: currently hovered card is on top (z=45), then right-to-left (z=10+i)
+    const curHoverIdx = hoveredCardId ? sortedHand.findIndex((c) => c.id === hoveredCardId) : -1;
+    const checkOrder: number[] = [];
+    if (curHoverIdx >= 0 && curHoverIdx < count) {
+      checkOrder.push(curHoverIdx);
+    }
+    for (let i = count - 1; i >= 0; i--) {
+      if (i !== curHoverIdx) checkOrder.push(i);
+    }
+
+    // 1. Exact hit-test against actual rendered card boxes (tight 2px edge tolerance — ZERO far-away hover!)
+    let hitIdx = -1;
+    for (const i of checkOrder) {
+      const vr = vRects[i];
+      if (!vr) continue;
+      if (x >= vr.left - 1 && x <= vr.right + 1 && y >= vr.top - 2 && y <= vr.bottom + 4) {
+        hitIdx = i;
         break;
       }
     }
 
+    // 2. If cursor is gliding across the tiny opened seam directly between two adjacent cards, bridge smoothly
+    if (hitIdx === -1 && count >= 2) {
+      for (let i = 0; i < count - 1; i++) {
+        const leftVr = vRects[i];
+        const rightVr = vRects[i + 1];
+        if (!leftVr || !rightVr) continue;
+        const seamTop = Math.min(leftVr.top, rightVr.top);
+        const seamBottom = Math.max(leftVr.bottom, rightVr.bottom);
+        if (x > leftVr.right && x < rightVr.left && y >= seamTop && y <= seamBottom) {
+          const seamT = (x - leftVr.right) / Math.max(1, rightVr.left - leftVr.right);
+          const seamAnalog = Math.max(0, Math.min(count - 1, i + 0.4 + seamT * 0.2));
+          analogHoverRef.current = seamAnalog;
+          const nearest = Math.round(seamAnalog);
+          const nextId = sortedHand[nearest]?.id ?? null;
+          if (nextId !== hoveredCardId) setHoveredCardId(nextId);
+          return;
+        }
+      }
+    }
+
+    // 3. Outside all actual cards -> clear hover immediately!
+    if (hitIdx === -1) {
+      analogHoverRef.current = null;
+      if (hoveredCardId !== null) setHoveredCardId(null);
+      return;
+    }
+
+    // 4. Compute exact continuous analog offset centered cleanly on the hit card's visible horizontal span
+    const vr = vRects[hitIdx]!;
+    const nextVr = hitIdx < count - 1 ? vRects[hitIdx + 1] : null;
+    // Visible span of hitIdx: full width if it's on top (hovered) or rightmost, else up to next card's left edge
+    const visLeft = vr.left;
+    const visRight =
+      hitIdx === curHoverIdx || hitIdx === count - 1 || !nextVr
+        ? vr.right
+        : Math.min(vr.right, Math.max(vr.left + 12, nextVr.left));
+    const visCenter = (visLeft + visRight) / 2;
+    const halfSpan = Math.max(10, (visRight - visLeft) / 2);
+
+    // Subtle analog micro-shift within [-0.36, +0.36] around hitIdx so hovered card peaks cleanly at center
+    // and never prematurely flips to an adjacent card while cursor is still inside hitIdx!
+    let frac = ((x - visCenter) / halfSpan) * 0.36;
+    if (hitIdx === 0 && frac < 0) frac = 0;
+    if (hitIdx === count - 1 && frac > 0) frac = 0;
+
+    const analogH = Math.max(0, Math.min(count - 1, hitIdx + frac));
+    analogHoverRef.current = analogH;
+
+    const matchedId = sortedHand[hitIdx].id;
     if (matchedId !== hoveredCardId) {
       setHoveredCardId(matchedId);
     }
@@ -1383,10 +1641,12 @@ export function GameTable({
         if (suppressRootClickRef.current) return;
         // Clicking anywhere outside cards / action controls clears current card selection & closes emoji picker
         if (showEmojiPicker) setShowEmojiPicker(false);
-        if (selectedIds.length > 0 || choosingTarget) {
+        if (selectedIds.length > 0 || choosingTarget || hoveredCardId !== null) {
           setSelectedIds([]);
           setChoosingTarget(false);
           setHoveredTargetId(null);
+          analogHoverRef.current = null;
+          setHoveredCardId(null);
           onHoverTarget(null);
         }
       }}
@@ -1518,9 +1778,10 @@ export function GameTable({
       {/* Live 60fps Physics Held Card Overlay */}
       <HeldCardOverlay held={heldDrag} pointerRef={dragPointerRef} />
 
-      {/* Flying Card, Sword Strike, Epic Explosion & Emoji Bubble Overlay */}
+      {/* Flying Card, Touchdown Dust/Fire/Lightning, Sword Strike, Epic Explosion & Emoji Bubble Overlay */}
       <FlyingCardLayer
         flights={flights}
+        landEffects={landEffects}
         swordStrikes={swordStrikes}
         explosions={explosions}
         emojiBubbles={emojiBubbles}
@@ -2459,11 +2720,14 @@ export function GameTable({
           </div>
         </div>
 
-        {/* === FANNED OVERLAPPED HAND (LEFT-STRIP HOVER REVEAL, NO LIFT ON HOVER) === */}
+        {/* === FANNED OVERLAPPED HAND (60FPS ANALOG WAVE + VELOCITY + RIGHT PUSH-REVEAL) === */}
         <div
           onMouseMove={handleHandMouseMove}
-          onMouseLeave={() => setHoveredCardId(null)}
-          className="relative max-w-6xl mx-auto flex items-end justify-center pt-10 pb-3 px-6 min-h-[222px] overflow-visible"
+          onMouseLeave={() => {
+            analogHoverRef.current = null;
+            setHoveredCardId(null);
+          }}
+          className="relative max-w-6xl mx-auto flex items-end justify-center pt-14 pb-3 px-6 min-h-[234px] overflow-visible"
         >
           {sortedHand.length === 0 ? (
             <div className="text-sm font-bold text-amber-100/50 pb-12">
@@ -2475,18 +2739,9 @@ export function GameTable({
                 const isSelected = selectedIds.includes(card.id);
                 const isHovered = !heldDrag && hoveredCardId === card.id;
                 const isBeingHeld = Boolean(heldDrag?.ids.includes(card.id));
-                const mid = (handCount - 1) / 2;
-                const t = handCount > 1 ? (i - mid) / mid : 0; // -1 .. +1
-                const maxAngle = Math.min(18, Math.max(0, (handCount - 1) * 2.1));
-                const rot = t * maxAngle;
-                const arcY = t * t * Math.min(22, handCount * 1.8);
 
-                // Neither hover nor select lifts the card up:
-                // - Hovered card rises to top z-index so its full face is visible.
-                // - Selected cards display an animated glowing border aura right in place.
-                const transform = `translateY(${arcY}px) rotate(${rot}deg)`;
-
-                const zIndex = isHovered ? 90 : isSelected ? 45 + i : 10 + i;
+                // Keep natural fan overlap while elevating the actively hovered card so it is 100% unobstructed
+                const zIndex = isHovered ? 45 : 10 + i;
 
                 return (
                   <div
@@ -2494,24 +2749,26 @@ export function GameTable({
                     ref={(el) => {
                       cardSlotRefs.current[i] = el;
                     }}
-                    onPointerDown={(e) => handleCardPointerDown(e, card)}
-                    onClick={(e) => e.stopPropagation()}
                     style={{
                       marginLeft: i === 0 ? 0 : `${overlapPx}px`,
                       zIndex,
                     }}
                     className={[
                       'relative shrink-0 touch-none transition-opacity duration-100',
-                      isBeingHeld ? 'opacity-25' : 'opacity-100',
+                      isBeingHeld ? 'opacity-0 pointer-events-none' : 'opacity-100',
                     ].join(' ')}
                   >
                     <div
+                      ref={(el) => {
+                        cardVisualRefs.current[i] = el;
+                      }}
+                      onPointerDown={(e) => handleCardPointerDown(e, card)}
+                      onClick={(e) => e.stopPropagation()}
                       style={{
-                        transform,
                         transformOrigin: 'bottom center',
                       }}
                       className={[
-                        'relative transition-transform duration-150 ease-out',
+                        'relative will-change-transform',
                         isSelected ? '-m-[3px]' : '',
                         card.id in newCardIds ? 'animate-new-card-3x' : '',
                       ].join(' ')}

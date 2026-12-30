@@ -41,6 +41,38 @@ export interface ActiveEmojiBubble {
   playerName: string;
 }
 
+export interface ActiveLandEffect {
+  id: string;
+  x: number;
+  y: number;
+  tier: 'dust' | 'fire' | 'lightning';
+}
+
+const DUST_PUFFS = [
+  { dx: -56, dy: -22, size: 12, delay: 0 },
+  { dx: 58, dy: -18, size: 11, delay: 15 },
+  { dx: -64, dy: 16, size: 14, delay: 25 },
+  { dx: 64, dy: 20, size: 13, delay: 10 },
+  { dx: -34, dy: -46, size: 10, delay: 30 },
+  { dx: 36, dy: -44, size: 10, delay: 20 },
+  { dx: -38, dy: 48, size: 12, delay: 35 },
+  { dx: 40, dy: 46, size: 11, delay: 25 },
+  { dx: 0, dy: -54, size: 9, delay: 18 },
+  { dx: 0, dy: 56, size: 10, delay: 28 },
+];
+
+const FIRE_EMBERS = [
+  { ex: -52, ey: -92, color: '#fef08a', size: 7, delay: 40 },
+  { ex: 48, ey: -98, color: '#fb923c', size: 8, delay: 90 },
+  { ex: -22, ey: -115, color: '#ef4444', size: 7, delay: 140 },
+  { ex: 24, ey: -108, color: '#fef08a', size: 6, delay: 70 },
+  { ex: -64, ey: -64, color: '#f97316', size: 8, delay: 190 },
+  { ex: 64, ey: -70, color: '#facc15', size: 7, delay: 120 },
+  { ex: 0, ey: -124, color: '#ffffff', size: 6, delay: 210 },
+  { ex: -38, ey: -84, color: '#dc2626', size: 8, delay: 260 },
+  { ex: 42, ey: -82, color: '#fb923c', size: 7, delay: 240 },
+];
+
 const SPARK_VECTORS = [
   { sx: 0, sy: -210, color: '#fef08a', size: 18 },
   { sx: 155, sy: -150, color: '#f97316', size: 22 },
@@ -221,30 +253,168 @@ interface FlyingCardLayerProps {
   swordStrikes?: ActiveSwordStrike[];
   explosions?: ActiveExplosion[];
   emojiBubbles?: ActiveEmojiBubble[];
+  landEffects?: ActiveLandEffect[];
 }
 
 /**
  * Renders 60/120fps GPU-accelerated flying cards (Play with spin + blur, Draw with blur,
- * Transfer between players, Bomb Return), pixel sword thrusts, EPIC explosions,
- * and floating animated Pixel Emoji bubbles!
+ * Transfer between players, Bomb Return), card touchdown effects (Dust / Pixel Fire / Pixel Lightning),
+ * pixel sword thrusts, EPIC explosions, and floating animated Pixel Emoji bubbles!
  */
 export function FlyingCardLayer({
   flights,
   swordStrikes = [],
   explosions = [],
   emojiBubbles = [],
+  landEffects = [],
 }: FlyingCardLayerProps) {
   if (
     flights.length === 0 &&
     swordStrikes.length === 0 &&
     explosions.length === 0 &&
-    emojiBubbles.length === 0
+    emojiBubbles.length === 0 &&
+    landEffects.length === 0
   ) {
     return null;
   }
 
   return (
     <div className="pointer-events-none fixed inset-0 z-[75] overflow-hidden">
+      {/* Card Touchdown Effects: Gentle Dust (always), Pixel Fire (<2s), Blue-White Pixel Lightning (<1s) */}
+      {landEffects.map((fx) => (
+        <div key={fx.id} style={{ left: `${fx.x}px`, top: `${fx.y}px` }} className="absolute">
+          {/* Gentle soft dust puffs radiating from card touchdown */}
+          {DUST_PUFFS.map((p, idx) => (
+            <div
+              key={`dust_${idx}`}
+              style={
+                {
+                  '--dx': `${p.dx}px`,
+                  '--dy': `${p.dy}px`,
+                  width: `${p.size}px`,
+                  height: `${p.size}px`,
+                  marginLeft: `${-p.size / 2}px`,
+                  marginTop: `${-p.size / 2}px`,
+                  animationDelay: `${p.delay}ms`,
+                } as React.CSSProperties
+              }
+              className="absolute rounded-[2px] bg-amber-100/70 blur-[1px] animate-land-dust"
+            />
+          ))}
+
+          {/* Rapid Play <2s: Blazing Pixel Fire Ring + Rising Embers (burns 1s then fades) */}
+          {fx.tier === 'fire' && (
+            <>
+              <div className="absolute animate-land-fire">
+                <svg
+                  viewBox="0 0 48 48"
+                  shapeRendering="crispEdges"
+                  className="w-52 h-52 pixel-art-crisp drop-shadow-[0_0_22px_rgba(249,115,22,0.95)]"
+                >
+                  {/* Outer crimson pixel flames */}
+                  <rect x="6" y="20" width="4" height="16" fill="#dc2626" />
+                  <rect x="8" y="14" width="4" height="22" fill="#ef4444" />
+                  <rect x="12" y="8" width="4" height="12" fill="#f97316" />
+                  <rect x="18" y="4" width="5" height="10" fill="#ef4444" />
+                  <rect x="25" y="3" width="5" height="11" fill="#f97316" />
+                  <rect x="32" y="8" width="4" height="12" fill="#ef4444" />
+                  <rect x="36" y="14" width="4" height="22" fill="#dc2626" />
+                  <rect x="38" y="20" width="4" height="16" fill="#ef4444" />
+                  {/* Lower blazing fire cradle */}
+                  <rect x="8" y="34" width="32" height="7" fill="#dc2626" />
+                  <rect x="11" y="31" width="26" height="8" fill="#f97316" />
+                  <rect x="14" y="33" width="20" height="5" fill="#facc15" />
+                  <rect x="18" y="35" width="12" height="3" fill="#fef08a" />
+                  {/* Side licking golden flame tongues */}
+                  <rect x="10" y="18" width="3" height="14" fill="#fb923c" />
+                  <rect x="11" y="23" width="2" height="9" fill="#fef08a" />
+                  <rect x="35" y="18" width="3" height="14" fill="#fb923c" />
+                  <rect x="35" y="23" width="2" height="9" fill="#fef08a" />
+                  {/* Top dancing pixel flame tips */}
+                  <rect x="20" y="6" width="3" height="5" fill="#facc15" />
+                  <rect x="26" y="5" width="3" height="6" fill="#fef08a" />
+                  <rect x="14" y="10" width="2" height="4" fill="#fef08a" />
+                  <rect x="33" y="11" width="2" height="4" fill="#fef08a" />
+                </svg>
+              </div>
+              {FIRE_EMBERS.map((eb, idx) => (
+                <div
+                  key={`emb_${idx}`}
+                  style={
+                    {
+                      '--ex': `${eb.ex}px`,
+                      '--ey': `${eb.ey}px`,
+                      width: `${eb.size}px`,
+                      height: `${eb.size}px`,
+                      marginLeft: `${-eb.size / 2}px`,
+                      marginTop: `${-eb.size / 2}px`,
+                      backgroundColor: eb.color,
+                      animationDelay: `${eb.delay}ms`,
+                    } as React.CSSProperties
+                  }
+                  className="absolute border border-black/60 shadow-[0_0_10px_rgba(249,115,22,0.95)] animate-land-ember"
+                />
+              ))}
+            </>
+          )}
+
+          {/* Ultra-Rapid Play <1s: Flickering Blue-White Pixel Lightning (stays 0.8s then fades) */}
+          {fx.tier === 'lightning' && (
+            <div className="absolute animate-land-lightning">
+              <svg
+                viewBox="0 0 64 64"
+                shapeRendering="crispEdges"
+                className="w-64 h-64 pixel-art-crisp drop-shadow-[0_0_24px_rgba(56,189,248,0.98)]"
+              >
+                {/* Electric cyan core aura burst */}
+                <rect x="22" y="22" width="20" height="20" fill="#38bdf8" fillOpacity="0.22" />
+                {/* Top-Left Jagged Pixel Lightning Bolt */}
+                <rect x="12" y="4" width="4" height="6" fill="#38bdf8" />
+                <rect x="14" y="8" width="4" height="6" fill="#bae6fd" />
+                <rect x="18" y="12" width="4" height="6" fill="#ffffff" />
+                <rect x="16" y="16" width="5" height="5" fill="#38bdf8" />
+                <rect x="20" y="19" width="5" height="5" fill="#ffffff" />
+                {/* Top-Right Jagged Pixel Lightning Bolt */}
+                <rect x="50" y="6" width="4" height="5" fill="#2563eb" />
+                <rect x="46" y="9" width="5" height="5" fill="#38bdf8" />
+                <rect x="42" y="13" width="5" height="5" fill="#ffffff" />
+                <rect x="44" y="17" width="4" height="5" fill="#bae6fd" />
+                <rect x="39" y="20" width="5" height="4" fill="#ffffff" />
+                {/* Left Horizontal Crackling Arc */}
+                <rect x="3" y="30" width="6" height="3" fill="#38bdf8" />
+                <rect x="8" y="28" width="6" height="3" fill="#ffffff" />
+                <rect x="13" y="31" width="6" height="3" fill="#bae6fd" />
+                <rect x="18" y="29" width="6" height="3" fill="#ffffff" />
+                {/* Right Horizontal Crackling Arc */}
+                <rect x="55" y="31" width="6" height="3" fill="#38bdf8" />
+                <rect x="50" y="33" width="6" height="3" fill="#ffffff" />
+                <rect x="45" y="30" width="6" height="3" fill="#bae6fd" />
+                <rect x="40" y="32" width="6" height="3" fill="#ffffff" />
+                {/* Bottom-Left Forked Lightning Bolt */}
+                <rect x="10" y="54" width="4" height="5" fill="#2563eb" />
+                <rect x="13" y="49" width="4" height="6" fill="#38bdf8" />
+                <rect x="17" y="45" width="4" height="5" fill="#ffffff" />
+                <rect x="16" y="41" width="5" height="4" fill="#bae6fd" />
+                <rect x="20" y="39" width="5" height="4" fill="#ffffff" />
+                {/* Bottom-Right Forked Lightning Bolt */}
+                <rect x="50" y="54" width="4" height="6" fill="#38bdf8" />
+                <rect x="46" y="49" width="5" height="6" fill="#ffffff" />
+                <rect x="42" y="45" width="5" height="5" fill="#38bdf8" />
+                <rect x="44" y="41" width="4" height="4" fill="#bae6fd" />
+                <rect x="39" y="39" width="5" height="4" fill="#ffffff" />
+                {/* Stray Blue-White Plasma Sparks */}
+                <rect x="30" y="5" width="3" height="7" fill="#ffffff" />
+                <rect x="31" y="52" width="3" height="7" fill="#bae6fd" />
+                <rect x="6" y="18" width="3" height="3" fill="#ffffff" />
+                <rect x="55" y="18" width="3" height="3" fill="#bae6fd" />
+                <rect x="7" y="44" width="3" height="3" fill="#38bdf8" />
+                <rect x="54" y="44" width="3" height="3" fill="#ffffff" />
+              </svg>
+            </div>
+          )}
+        </div>
+      ))}
+
       {/* High-FPS Motion-Blurred Flying Cards */}
       {flights.map((f) => (
         <SmoothFlightItem key={f.id} flight={f} />

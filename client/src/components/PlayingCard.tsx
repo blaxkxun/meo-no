@@ -191,6 +191,11 @@ export const PlayingCard = memo(function PlayingCard({
         className,
       ].join(' ')}
     >
+      {/* Metallic top-edge light reflection when card is hovered */}
+      {highlighted && !locked && size !== 'xs' && (
+        <div className="pointer-events-none absolute top-0 left-0 right-0 h-[3.5px] z-30 card-hover-top-glint" />
+      )}
+
       {/* Legendary corner sparkle accents for ALTER_FUTURE */}
       {isAlterLegendary && !isCopiesLegendary && !locked && size !== 'xs' && (
         <>

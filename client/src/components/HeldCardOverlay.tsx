@@ -8,6 +8,12 @@ export interface HeldCardState {
   startX: number;
   startY: number;
   isOverValidZone: boolean;
+  /**
+   * When set (dragging from hand in GameTable), the card feels rubber-band tethered
+   * to the hand (stretching & resisting) until pointerY <= tetherReleaseY (reaches the table),
+   * at which point it snaps free with a juicy bounce and immediately enters 3D banking drag!
+   */
+  tetherReleaseY?: number;
 }
 
 interface HeldCardOverlayProps {
@@ -16,13 +22,13 @@ interface HeldCardOverlayProps {
 }
 
 /**
- * Renders the currently grabbed card(s) with smooth, natural pseudo-3D banking
- * (CSS perspective rotateX / rotateY + dynamic specular light reflection + parallax shadow).
- *
- * Key stability guarantee:
- * - The rAF physics loop is keyed ONLY on `dragSessionKey` (not the `held` object identity),
- *   so entering drop zones (`isOverValidZone`), reordering slots, or parent countdown ticks
- *   NEVER restart the physics loop or cause sudden tilt kicks/jitter.
+ * Renders grabbed card(s) at 60/120fps:
+ * 1. Tethered Phase (while still in hand below tabletop): rubber-band directional stretch & resistance
+ *    as if snagging against the fanned hand.
+ * 2. Snap-Free Bounce (moment pointer crosses onto/past the tabletop): pops loose with a crisp
+ *    ~220ms elastic bounce and zips smoothly to the cursor.
+ * 3. Free 3D Drag Phase: natural pseudo-3D aerodynamic banking (rotateX / rotateY) + dynamic specular sheen
+ *    + parallax floating shadow.
  */
 export const HeldCardOverlay = memo(function HeldCardOverlay({
   held,
@@ -33,34 +39,55 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
   const shadowRef = useRef<HTMLDivElement | null>(null);
 
   const dragSessionKey = held && held.cards.length > 0 ? held.ids.join(',') : '';
+  const initialStartX = held?.startX ?? 0;
+  const initialStartY = held?.startY ?? 0;
+  const initialTetherY = held?.tetherReleaseY;
 
   useEffect(() => {
     if (!dragSessionKey) return;
 
-    let posX = pointerRef.current.x;
-    let posY = pointerRef.current.y;
-    let prevX = posX;
-    let prevY = posY;
+    const anchorX = initialStartX || pointerRef.current.x;
+    const anchorY = initialStartY || pointerRef.current.y;
+    const tetherY = initialTetherY;
 
-    // Low-pass filtered pointer velocity to eliminate mouse-polling spikes
+    let released = typeof tetherY !== 'number' || pointerRef.current.y <= tetherY;
+    let releaseTime = released ? performance.now() - 1000 : 0;
+
+    let posX = released ? pointerRef.current.x : anchorX;
+    let posY = released ? pointerRef.current.y : anchorY;
+    let prevX = pointerRef.current.x;
+    let prevY = pointerRef.current.y;
+
+    // Low-pass filtered pointer velocity for jitter-free 3D banking
     let smoothVx = 0;
     let smoothVy = 0;
 
-    // Gentle, natural 3D tilt spring state
+    // 3D tilt spring state
     let rotX = 7;
     let rotXVel = 0;
     let rotY = 0;
     let rotYVel = 0;
 
-    let scale = 1.02;
-    let scaleVel = 0.02;
+    let scale = released ? 1.02 : 1.0;
+    let scaleVel = released ? 0.02 : 0;
     let lastTime = performance.now();
     let rafId = 0;
 
-    const applyTransforms = () => {
+    const applyFreeTransforms = (now: number) => {
+      // Short elastic bounce (~240ms) right after snapping free from hand
+      const sinceRelease = now - releaseTime;
+      let bounceScaleX = scale;
+      let bounceScaleY = scale;
+      if (sinceRelease >= 0 && sinceRelease < 260) {
+        const u = sinceRelease / 260;
+        const wave = Math.sin(u * Math.PI * 2.35) * Math.exp(-u * 4.4);
+        bounceScaleX = scale * (1 - wave * 0.16);
+        bounceScaleY = scale * (1 + wave * 0.22);
+      }
+
       const el = containerRef.current;
       if (el) {
-        el.style.transform = `translate3d(${posX.toFixed(1)}px, ${posY.toFixed(1)}px, 0) perspective(720px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(${scale.toFixed(3)}, ${scale.toFixed(3)}, 1)`;
+        el.style.transform = `translate3d(${posX.toFixed(1)}px, ${posY.toFixed(1)}px, 0) perspective(720px) rotateX(${rotX.toFixed(2)}deg) rotateY(${rotY.toFixed(2)}deg) scale3d(${bounceScaleX.toFixed(3)}, ${bounceScaleY.toFixed(3)}, 1)`;
       }
 
       const sheen = sheenRef.current;
@@ -81,11 +108,50 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
       }
     };
 
-    // Position immediately on mount so frame 0 never flashes at (0, 0)
-    applyTransforms();
+    const applyTetheredTransforms = (now: number, targetX: number, targetY: number) => {
+      const dx = targetX - anchorX;
+      const dy = targetY - anchorY;
+      const dist = Math.hypot(dx, dy);
+      const ux = dist > 0.01 ? dx / dist : 0;
+      const uy = dist > 0.01 ? dy / dist : -1;
+
+      // Rubber-band resistance: card resists moving fully to pointer while snagged in hand
+      const pulled = Math.min(64, dist * 0.42);
+      posX = anchorX + ux * pulled;
+      posY = anchorY + uy * pulled;
+
+      // Directional volume-preserving rubber-band elongation along the exact pull vector
+      const pullDeg = Math.atan2(dy, dx) * (180 / Math.PI);
+      const stretch = 1 + Math.min(0.46, dist / 205);
+      const squash = 1 / Math.sqrt(stretch);
+      const tensionTilt =
+        dist > 40 ? Math.sin(now * 0.04) * Math.min(2.4, (dist - 40) * 0.025) : 0;
+
+      const el = containerRef.current;
+      if (el) {
+        el.style.transform = `translate3d(${posX.toFixed(1)}px, ${posY.toFixed(1)}px, 0) rotate(${pullDeg.toFixed(2)}deg) scale3d(${stretch.toFixed(3)}, ${squash.toFixed(3)}, 1) rotate(${(-pullDeg + tensionTilt).toFixed(2)}deg)`;
+      }
+
+      const sheen = sheenRef.current;
+      if (sheen) {
+        const intensity = Math.min(0.32, (dist / 180) * 0.28 + 0.06);
+        sheen.style.background = `radial-gradient(circle at ${(50 + ux * 24).toFixed(1)}% ${(50 + uy * 24).toFixed(1)}%, rgba(255,255,255,${intensity.toFixed(2)}) 0%, transparent 68%)`;
+      }
+
+      const sh = shadowRef.current;
+      if (sh) {
+        sh.style.transform = `translate3d(${posX.toFixed(1)}px, ${(posY + 12).toFixed(1)}px, 0) scale3d(${(0.92 * squash).toFixed(3)}, ${(0.92 * stretch).toFixed(3)}, 1)`;
+      }
+    };
+
+    // Apply frame 0 immediately so there's never a (0,0) flash
+    if (released) {
+      applyFreeTransforms(lastTime);
+    } else {
+      applyTetheredTransforms(lastTime, pointerRef.current.x, pointerRef.current.y);
+    }
 
     const step = (now: number) => {
-      // Delta-time normalized to 60fps for consistent feel across 60/120/144Hz monitors
       const dt = Math.min(1.8, Math.max(0.35, (now - lastTime) / 16.667));
       lastTime = now;
 
@@ -97,21 +163,37 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
       prevX = targetX;
       prevY = targetY;
 
-      // Smooth velocity (exponential moving average) prevents high-DPI jitter
       const velAlpha = 1 - Math.pow(0.68, dt);
       smoothVx += (rawVx - smoothVx) * velAlpha;
       smoothVy += (rawVy - smoothVy) * velAlpha;
 
-      // Responsive GPU position follow
-      const follow = 1 - Math.pow(0.38, dt);
+      // Check tether release threshold (crossing onto or past the tabletop mat!)
+      if (!released && typeof tetherY === 'number') {
+        const pullDist = Math.hypot(targetX - anchorX, targetY - anchorY);
+        if (targetY <= tetherY || pullDist >= 185) {
+          released = true;
+          releaseTime = now;
+          // Crisp snap-free spring pop!
+          scale = 1.04;
+          scaleVel = 0.088;
+          rotX = -10;
+          rotXVel = 3.2;
+          rotYVel = Math.max(-6, Math.min(6, -smoothVx * 0.25));
+        } else {
+          applyTetheredTransforms(now, targetX, targetY);
+          rafId = window.requestAnimationFrame(step);
+          return;
+        }
+      }
+
+      // Free 3D aerodynamic drag physics (zips smoothly from snap point to pointer)
+      const follow = 1 - Math.pow(0.34, dt);
       posX += (targetX - posX) * follow;
       posY += (targetY - posY) * follow;
 
-      // Natural aerodynamic 3D tilt (clamped gently for realistic weight)
       const targetRotY = Math.max(-28, Math.min(28, -smoothVx * 1.45));
       const targetRotX = Math.max(-24, Math.min(24, smoothVy * 1.3 + 4));
 
-      // Critically damped spring — smooth & snappy with zero violent oscillation
       const k = 0.14 * dt;
       const damp = Math.pow(0.72, dt);
 
@@ -122,16 +204,16 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
       rotX += rotXVel * dt;
 
       const targetScale = 1.1;
-      scaleVel = (scaleVel + (targetScale - scale) * 0.2 * dt) * Math.pow(0.7, dt);
+      scaleVel = (scaleVel + (targetScale - scale) * 0.22 * dt) * Math.pow(0.7, dt);
       scale += scaleVel * dt;
 
-      applyTransforms();
+      applyFreeTransforms(now);
       rafId = window.requestAnimationFrame(step);
     };
 
     rafId = window.requestAnimationFrame(step);
     return () => window.cancelAnimationFrame(rafId);
-  }, [dragSessionKey, pointerRef]);
+  }, [dragSessionKey, initialStartX, initialStartY, initialTetherY, pointerRef]);
 
   if (!held || held.cards.length === 0) return null;
 
@@ -149,7 +231,7 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
         className="absolute top-0 left-0 w-[126px] h-[178px] rounded-xl bg-black/50 blur-lg will-change-transform"
       />
 
-      {/* Pseudo-3D banking held card(s) */}
+      {/* Rubber-band tethered -> snap-bounce -> 3D banking held card(s) */}
       <div
         ref={containerRef}
         style={{
@@ -189,7 +271,7 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
                   : 'shadow-[0_18px_36px_rgba(0,0,0,0.65)]'
               }
             />
-            {/* Dynamic 3D specular gloss sheen layer */}
+            {/* Dynamic specular gloss sheen layer */}
             <div
               ref={sheenRef}
               className="pointer-events-none absolute inset-0 z-30 rounded-[6px]"
