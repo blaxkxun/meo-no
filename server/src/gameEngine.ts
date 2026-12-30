@@ -8,6 +8,7 @@ import {
   type CardAnimEvent,
   type CardInstance,
   type CardType,
+  type ChatMessage,
   type EmojiEvent,
   type GameLogEntry,
   type GameView,
@@ -84,6 +85,7 @@ export interface EngineCallbacks {
   onSfx: (roomCode: string, sfx: SfxEvent, targetPlayerId?: string, intensity?: number) => void;
   onAnim: (roomCode: string, anim: CardAnimEvent) => void;
   onEmoji?: (roomCode: string, event: EmojiEvent) => void;
+  onChat?: (roomCode: string, message: ChatMessage) => void;
   onScheduleBot: (roomCode: string) => void;
 }
 
@@ -104,6 +106,7 @@ export class MeoNoRoom {
   public interaction: InteractionPrompt | null = null;
   public activeArrow: TargetArrowEvent | null = null;
   public logs: GameLogEntry[] = [];
+  public chatMessages: ChatMessage[] = [];
   public winnerId: string | null = null;
   public settings: RoomSettings = {
     maxPlayers: 5,
@@ -120,8 +123,9 @@ export class MeoNoRoom {
   private combo5ExcludedIds = new Set<string>();
   /** Remembers previous match's starting player to prevent the same player going first back-to-back */
   private lastStarterId: string | null = null;
-  /** Per-player emoji cooldown timestamps (ms) to prevent spam */
+  /** Per-player emoji & chat cooldown timestamps (ms) to prevent spam */
   private emojiCooldowns = new Map<string, number>();
+  private chatCooldowns = new Map<string, number>();
 
   private nopeTimer: NodeJS.Timeout | null = null;
   private arrowTimer: NodeJS.Timeout | null = null;
@@ -335,6 +339,44 @@ export class MeoNoRoom {
     this.callbacks.onEmoji?.(this.roomCode, ev);
     this.emitSfx('emoji');
     return true;
+  }
+
+  public sendChat(playerId: string, rawText: string): { ok: boolean; error?: string } {
+    const player = this.getPlayer(playerId);
+    if (!player) return { ok: false, error: 'Bạn không có trong phòng này!' };
+    if (typeof rawText !== 'string') return { ok: false, error: 'Tin nhắn không hợp lệ!' };
+
+    const cleaned = rawText
+      .replace(/[\u0000-\u001f\u007f<>]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 140);
+    if (!cleaned) return { ok: false, error: 'Vui lòng nhập nội dung tin nhắn!' };
+
+    const now = Date.now();
+    const last = this.chatCooldowns.get(playerId) ?? 0;
+    if (now - last < 500) {
+      return { ok: false, error: 'Bạn đang gửi tin hơi nhanh, chờ chút nhé!' };
+    }
+    this.chatCooldowns.set(playerId, now);
+    this.touch();
+
+    const msg: ChatMessage = {
+      id: uid('chat'),
+      playerId: player.playerId,
+      playerName: player.name,
+      avatarId: player.avatarId,
+      text: cleaned,
+      timestamp: now,
+    };
+    this.chatMessages.push(msg);
+    if (this.chatMessages.length > 50) {
+      this.chatMessages = this.chatMessages.slice(-50);
+    }
+
+    this.callbacks.onChat?.(this.roomCode, msg);
+    this.emitSfx('chat');
+    return { ok: true };
   }
 
   public applySettings(partial: Partial<RoomSettings>): void {
@@ -2323,6 +2365,7 @@ export class MeoNoRoom {
       peekData: me?.peekData ?? null,
       activeArrow: this.activeArrow ? { ...this.activeArrow } : null,
       logs: this.logs,
+      chatMessages: this.chatMessages.slice(-50),
       winnerId: this.winnerId,
       winnerName: winner?.name ?? null,
       serverTime: Date.now(),

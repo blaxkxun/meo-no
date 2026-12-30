@@ -1168,7 +1168,7 @@ export function GuessCardModal({
   );
 }
 
-/* 8. Discard Pick Modal (Combo 5 lá Mèo khác nhau) — Frameless blurred overlay, smart stacked ×N, zero scroll, 20s timer */
+/* 8. Discard Pick Modal (Combo 5 lá Mèo khác nhau) — Frameless Spotlight Gallery, Smart Balanced Rows, Zero Box, 20s Timer */
 export function DiscardPickModal({
   cards,
   endsAt,
@@ -1181,61 +1181,230 @@ export function DiscardPickModal({
   onPick: (cardId: string) => void;
 }) {
   const [nowMs, setNowMs] = useState(Date.now());
+  const [hoveredType, setHoveredType] = useState<CardType | null>(null);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 80);
     return () => window.clearInterval(id);
   }, []);
 
-  // Smartly sort discard cards by strategic order (Defuse -> Nope -> Attack -> Legendary -> Cats)
-  // so players immediately spot the most valuable cards without scanning a messy list!
-  const sortedDiscard = useMemo(() => sortHandCards(cards), [cards]);
+  // Smart strategic grouping & sorting (Defuse -> Nope -> Counter -> Legendary -> Attack -> Utility -> Cats)
+  const stacks = useMemo(() => {
+    const sorted = sortHandCards(cards);
+    return groupCardStacks(sorted, false);
+  }, [cards]);
+
+  // Split stacks into visually balanced symmetric rows (zero awkward orphan card at bottom!)
+  const rows = useMemo(() => {
+    const n = stacks.length;
+    if (n <= 7) return [stacks];
+    const rowCount = n <= 16 ? 2 : 3;
+    const result: (typeof stacks)[] = [];
+    let cursor = 0;
+    for (let r = 0; r < rowCount; r++) {
+      const remaining = n - cursor;
+      const rowsLeft = rowCount - r;
+      const take = Math.ceil(remaining / rowsLeft);
+      result.push(stacks.slice(cursor, cursor + take));
+      cursor += take;
+    }
+    return result;
+  }, [stacks]);
+
+  const cardSize: 'sm' | 'md' = stacks.length <= 7 ? 'md' : 'sm';
+  const isCompact = stacks.length > 14;
+  const hoveredDef = hoveredType ? getCardDef(hoveredType) : null;
 
   const remainMs = Math.max(0, endsAt - nowMs);
   const remainSec = (remainMs / 1000).toFixed(1);
   const pct = Math.min(100, (remainMs / (durationSeconds * 1000)) * 100);
   const urgent = remainMs <= 5000;
 
+  // Running card index for crisp staggered cascade entrance
+  let globalIdx = 0;
+
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 sm:p-6 bg-black/78 backdrop-blur-md select-none"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-between py-6 px-4 sm:px-8 bg-[#080510]/84 backdrop-blur-md select-none overflow-hidden"
     >
-      <div className="w-full max-w-2xl text-center mb-5">
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/25 px-3.5 py-1 text-xs font-extrabold text-amber-200 border border-amber-300/45 mb-2 shadow">
-          <Sparkles className="w-3.5 h-3.5" /> Combo 5 Lá Mèo Khác Nhau • Sấp bài bỏ ({cards.length} lá)
+      {/* Subtle radial golden stage spotlight behind floating cards (no box, pure atmosphere) */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          background:
+            'radial-gradient(ellipse 68% 54% at 50% 50%, rgba(250, 204, 21, 0.14) 0%, rgba(168, 85, 247, 0.08) 42%, transparent 74%)',
+        }}
+      />
+
+      {/* TOP FRAMELESS HEADER & RAZOR-CLEAN TIMER */}
+      <div className="relative z-10 w-full max-w-3xl text-center">
+        <div className="inline-flex items-center gap-2 text-[11px] font-pixel uppercase tracking-[0.16em] text-amber-300/95 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+          <span>Combo 5 Lá Mèo Thường • Sấp Bài Bỏ ({cards.length} lá)</span>
+          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
         </div>
 
-        <div className="flex items-center justify-center gap-3 mb-2">
-          <h3 className="font-display text-3xl sm:text-4xl text-white drop-shadow-[0_3px_0_rgba(0,0,0,0.9)]">
-            Chọn 1 Lá Từ Sấp Bài Bỏ
+        <div className="mt-1 flex items-center justify-center gap-3.5">
+          <h3 className="font-display text-3xl sm:text-4xl text-white drop-shadow-[0_3px_0_#000]">
+            Chọn 1 Lá Bài Để Lấy Về Tay
           </h3>
           <span
             className={[
-              'rounded-lg px-3 py-1 text-sm font-pixel border-2 border-black shadow-[2px_2px_0_#000]',
-              urgent ? 'bg-red-600 text-white animate-pulse' : 'bg-amber-400 text-zinc-950',
+              'font-pixel text-base sm:text-lg px-2.5 py-0.5 border-2 border-black shadow-[3px_3px_0_#000] tabular-nums',
+              urgent
+                ? 'bg-red-600 text-white animate-pulse'
+                : 'bg-amber-400 text-zinc-950',
             ].join(' ')}
           >
             ⏱ {remainSec}s
           </span>
         </div>
 
-        <p className="text-sm sm:text-base font-semibold text-white/95 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
-          Bấm vào <strong className="text-amber-300">1 lá bài bất kỳ</strong> bên dưới để lấy thẳng lên tay bạn (các lá giống nhau đã được gom gọn).
-        </p>
-
-        <div className="mx-auto mt-3 h-2 w-full max-w-md bg-white/15 border border-black/80 overflow-hidden rounded-full">
+        {/* Sleek hairline countdown bar (no heavy frame) */}
+        <div className="mx-auto mt-2.5 h-1.5 w-full max-w-md bg-white/15 overflow-hidden">
           <div
             className={[
               'h-full transition-all duration-75',
-              urgent ? 'bg-red-500' : 'bg-gradient-to-r from-amber-400 to-yellow-200',
+              urgent
+                ? 'bg-red-500 shadow-[0_0_12px_rgba(239,68,68,0.9)]'
+                : 'bg-gradient-to-r from-amber-500 via-yellow-300 to-amber-200',
             ].join(' ')}
             style={{ width: `${pct}%` }}
           />
         </div>
       </div>
 
-      <StackedCardPickGrid cards={sortedDiscard} onPickCard={onPick} actionVerb="Lấy" />
+      {/* CENTER SMART BALANCED CARD GALLERY (ZERO BOX, ZERO SCROLL, SPOTLIGHT FOCUS) */}
+      <div
+        onMouseLeave={() => setHoveredType(null)}
+        className="relative z-10 flex-1 w-full flex flex-col items-center justify-center gap-4 sm:gap-5 my-2"
+      >
+        {rows.map((row, rIdx) => {
+          const mid = (row.length - 1) / 2;
+          return (
+            <div
+              key={rIdx}
+              className={[
+                'flex items-center justify-center',
+                isCompact ? 'gap-2.5 sm:gap-3.5' : 'gap-4 sm:gap-5',
+              ].join(' ')}
+            >
+              {row.map((stack, cIdx) => {
+                const idx = globalIdx++;
+                const count = stack.cards.length;
+                const topCard = stack.cards[0];
+                const def = getCardDef(stack.type);
+                const isHovered = hoveredType === stack.type;
+                const isDimmed = hoveredType !== null && !isHovered;
+                // Gentle graceful arc only for single-row showcase; flat & crisp for multi-row
+                const subtleRot =
+                  rows.length === 1 && !isHovered
+                    ? (cIdx - mid) * 2.4
+                    : 0;
+
+                return (
+                  <div
+                    key={stack.type}
+                    style={{ animationDelay: `${Math.min(idx * 28, 360)}ms` }}
+                    className="combo5-card-enter"
+                  >
+                    <button
+                      type="button"
+                      onMouseEnter={() => setHoveredType(stack.type)}
+                      onFocus={() => setHoveredType(stack.type)}
+                      onClick={() => onPick(topCard.id)}
+                      style={{
+                        transform: isHovered
+                          ? 'translateY(-14px) scale(1.13) rotate(0deg)'
+                          : `rotate(${subtleRot}deg)`,
+                      }}
+                      className={[
+                        'relative block text-left cursor-pointer focus:outline-none transition-all duration-180 ease-out',
+                        isHovered ? 'z-30' : 'z-10',
+                        isDimmed ? 'opacity-55 saturate-75' : 'opacity-100',
+                      ].join(' ')}
+                      title={`Lấy 1 lá ${def.name} (có ${count} lá trong bài bỏ)`}
+                    >
+                      {/* Clean stepped pixel stack layers behind when count > 1 */}
+                      {count >= 3 && (
+                        <div
+                          style={{
+                            backgroundColor: def.bgTo,
+                            borderColor: '#09090b',
+                          }}
+                          className="pointer-events-none absolute inset-0 translate-x-2 translate-y-2 border-2 opacity-70"
+                        />
+                      )}
+                      {count >= 2 && (
+                        <div
+                          style={{
+                            backgroundColor: def.bgTo,
+                            borderColor: '#09090b',
+                          }}
+                          className="pointer-events-none absolute inset-0 translate-x-1 translate-y-1 border-2 opacity-90"
+                        />
+                      )}
+
+                      <div className="relative">
+                        <PlayingCard
+                          type={topCard.type}
+                          size={cardSize}
+                          highlighted={isHovered}
+                          className={isHovered ? 'combo5-card-spotlight' : ''}
+                        />
+
+                        {/* Crisp pixel ×N quantity tag */}
+                        {count > 1 && (
+                          <span className="pointer-events-none absolute -top-2 -right-2 z-20 bg-amber-400 px-1.5 py-0.5 text-[11px] font-black text-zinc-950 border-2 border-black shadow-[2px_2px_0_#000] tabular-nums">
+                            ×{count}
+                          </span>
+                        )}
+
+                        {/* Floating action callout right under the spotlighted card */}
+                        {isHovered && (
+                          <span className="pointer-events-none absolute -bottom-7 left-1/2 -translate-x-1/2 z-30 whitespace-nowrap bg-amber-400 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-zinc-950 border-2 border-black shadow-[2px_2px_0_#000]">
+                            ✦ Lấy lá này
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* BOTTOM FRAMELESS LIVE CARD EXPLANATION STRIP (NO BOX — PURE CRISP TYPOGRAPHY) */}
+      <div className="relative z-10 w-full max-w-2xl min-h-[54px] flex flex-col items-center justify-center text-center px-3">
+        {hoveredDef ? (
+          <>
+            <div className="flex items-center justify-center gap-2">
+              <span className="font-display text-lg sm:text-xl text-amber-300 drop-shadow-[0_2px_0_#000]">
+                {hoveredDef.name}
+              </span>
+              {hoveredDef.badgeText && (
+                <span
+                  style={{ backgroundColor: hoveredDef.accent }}
+                  className="px-1.5 py-0.5 text-[9.5px] font-black uppercase text-white border border-black shadow"
+                >
+                  {hoveredDef.badgeText}
+                </span>
+              )}
+            </div>
+            <p className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] mt-0.5 max-w-xl">
+              {hoveredDef.description}
+            </p>
+          </>
+        ) : (
+          <p className="text-xs sm:text-sm font-semibold text-amber-100/75 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+            Di chuột lên từng lá bài để soi tác dụng — bấm trực tiếp để lấy lên tay bạn.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

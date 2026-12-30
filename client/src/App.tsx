@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type {
   CardAnimEvent,
   CardType,
+  ChatMessage,
   EmojiEvent,
   GameView,
   PlayerIdentity,
@@ -51,6 +52,7 @@ export function App() {
   const [game, setGame] = useState<GameView | null>(null);
   const [animEvents, setAnimEvents] = useState<CardAnimEvent[]>([]);
   const [emojiEvents, setEmojiEvents] = useState<EmojiEvent[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const lastMatchIdRef = useRef<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [muted, setMuted] = useState(() => isSfxMuted());
@@ -129,6 +131,16 @@ export function App() {
         setEmojiEvents([]);
       }
       setGame(state);
+      if (state.chatMessages) {
+        setChatMessages((prev) => {
+          const map = new Map<string, ChatMessage>();
+          for (const m of prev) map.set(m.id, m);
+          for (const m of state.chatMessages) map.set(m.id, m);
+          return Array.from(map.values())
+            .sort((a, b) => a.timestamp - b.timestamp)
+            .slice(-50);
+        });
+      }
       saveLastRoomCode(state.roomCode);
     };
     const onError = (msg: string) => showError(msg, true);
@@ -138,6 +150,11 @@ export function App() {
       setAnimEvents((prev) => [...prev.slice(-11), anim]);
     const onEmoji = (ev: EmojiEvent) =>
       setEmojiEvents((prev) => [...prev.slice(-11), ev]);
+    const onChat = (msg: ChatMessage) =>
+      setChatMessages((prev) => {
+        if (prev.some((m) => m.id === msg.id)) return prev;
+        return [...prev.slice(-49), msg];
+      });
 
     socket.on('connect', onConnect);
     socket.on('disconnect', onDisconnect);
@@ -146,6 +163,7 @@ export function App() {
     socket.on('game:sfx', onSfx);
     socket.on('game:anim', onAnim);
     socket.on('game:emoji', onEmoji);
+    socket.on('game:chat', onChat);
 
     if (socket.connected) {
       onConnect();
@@ -159,6 +177,7 @@ export function App() {
       socket.off('game:sfx', onSfx);
       socket.off('game:anim', onAnim);
       socket.off('game:emoji', onEmoji);
+      socket.off('game:chat', onChat);
     };
   }, []);
 
@@ -245,6 +264,7 @@ export function App() {
     lastMatchIdRef.current = null;
     setAnimEvents([]);
     setEmojiEvents([]);
+    setChatMessages([]);
     setErrorMsg(null);
     getSocket().emit('room:leave', () => {
       setGame(null);
@@ -372,6 +392,12 @@ export function App() {
     getSocket().emit('game:emoji', emoji);
   };
 
+  const handleSendChat = (text: string) => {
+    getSocket().emit('game:chat', text, (res) => {
+      if (!res.ok) showError(res.error, true);
+    });
+  };
+
   return (
     <>
       {!identity ? (
@@ -387,6 +413,7 @@ export function App() {
           game={game}
           animEvents={animEvents}
           emojiEvents={emojiEvents}
+          chatMessages={chatMessages}
           errorMsg={errorMsg}
           muted={muted}
           bgmVolume={bgmVolume}
@@ -410,6 +437,7 @@ export function App() {
           onDismissPeek={handleDismissPeek}
           onHoverTarget={handleHoverTarget}
           onSendEmoji={handleSendEmoji}
+          onSendChat={handleSendChat}
           onLocalError={(msg) => setErrorMsg(msg)}
           onClearError={() => setErrorMsg(null)}
         />

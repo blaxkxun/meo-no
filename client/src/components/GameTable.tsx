@@ -3,7 +3,6 @@ import {
   Bot,
   Clock,
   Crosshair,
-  Hand,
   HelpCircle,
   History,
   Lock,
@@ -12,8 +11,6 @@ import {
   ScrollText,
   ShieldAlert,
   Skull,
-  Smile,
-  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
@@ -21,10 +18,10 @@ import {
 } from 'lucide-react';
 import {
   AVATAR_OPTIONS,
-  EMOJI_REACTIONS,
   type CardAnimEvent,
   type CardInstance,
   type CardType,
+  type ChatMessage,
   type EmojiEvent,
   type GameView,
   type PublicPlayer,
@@ -37,11 +34,10 @@ import {
 } from '@meo-no/shared';
 import { CardBack, PlayingCard } from './PlayingCard';
 import { PixelAvatar } from './PixelAvatar';
-import { PixelEmoji } from './PixelEmoji';
 import { TargetArrow } from './TargetArrow';
 import { BgmVolumeControl } from './BgmVolumeControl';
 import { HeldCardOverlay, type HeldCardState } from './HeldCardOverlay';
-import { PixelHudCats } from './PixelHudCats';
+import { ArcadePlayerHud } from './ArcadePlayerHud';
 import { ArcadeDirectionTrack } from './ArcadeDirectionTrack';
 import {
   FlyingCardLayer,
@@ -69,6 +65,7 @@ interface GameTableProps {
   game: GameView;
   animEvents: CardAnimEvent[];
   emojiEvents: EmojiEvent[];
+  chatMessages: ChatMessage[];
   errorMsg: string | null;
   muted: boolean;
   bgmVolume: number;
@@ -96,6 +93,7 @@ interface GameTableProps {
   onDismissPeek: () => void;
   onHoverTarget: (targetId: string | null, label?: string) => void;
   onSendEmoji: (emoji: string) => void;
+  onSendChat: (text: string) => void;
   onLocalError: (msg: string) => void;
   onClearError: () => void;
 }
@@ -136,10 +134,10 @@ function getSeatLayout(index: number, totalOpponents: number): SeatLayout {
         };
   }
   if (totalOpponents === 3) {
-    // 4 players: mid-left, top-center, mid-right
+    // 4 players: mid-left, top-center, mid-right (positioned clearly above the taller Pinball HUD wings)
     if (index === 0) {
       return {
-        posClass: 'top-[59%] left-2 sm:left-4 -translate-y-1/2',
+        posClass: 'top-[28%] left-2 sm:left-4 -translate-y-1/2',
         bombSide: 'right',
         isTopRow: false,
       };
@@ -152,7 +150,7 @@ function getSeatLayout(index: number, totalOpponents: number): SeatLayout {
       };
     }
     return {
-      posClass: 'top-[59%] right-2 sm:right-4 -translate-y-1/2',
+      posClass: 'top-[28%] right-2 sm:right-4 -translate-y-1/2',
       bombSide: 'left',
       isTopRow: false,
     };
@@ -160,7 +158,7 @@ function getSeatLayout(index: number, totalOpponents: number): SeatLayout {
   // 4 opponents (5 players total): mid-left, top-left, top-right, mid-right
   if (index === 0) {
     return {
-      posClass: 'top-[62%] left-2 sm:left-4 -translate-y-1/2',
+      posClass: 'top-[30%] left-2 sm:left-4 -translate-y-1/2',
       bombSide: 'right',
       isTopRow: false,
     };
@@ -180,7 +178,7 @@ function getSeatLayout(index: number, totalOpponents: number): SeatLayout {
     };
   }
   return {
-    posClass: 'top-[62%] right-2 sm:right-4 -translate-y-1/2',
+    posClass: 'top-[30%] right-2 sm:right-4 -translate-y-1/2',
     bombSide: 'left',
     isTopRow: false,
   };
@@ -190,6 +188,7 @@ export function GameTable({
   game,
   animEvents,
   emojiEvents,
+  chatMessages,
   errorMsg,
   muted,
   bgmVolume,
@@ -213,6 +212,7 @@ export function GameTable({
   onDismissPeek,
   onHoverTarget,
   onSendEmoji,
+  onSendChat,
   onLocalError,
   onClearError,
 }: GameTableProps) {
@@ -227,6 +227,10 @@ export function GameTable({
   const suppressRootClickRef = useRef(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const [isHoveringDiscard, setIsHoveringDiscard] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(() =>
+    typeof window !== 'undefined' ? window.innerWidth : 1366
+  );
   const [heldDrag, setHeldDrag] = useState<HeldCardState | null>(null);
   const [dragOverCenter, setDragOverCenter] = useState(false);
   const [dragOverOppId, setDragOverOppId] = useState<string | null>(null);
@@ -282,6 +286,13 @@ export function GameTable({
 
   // Auto-sorted hand so identical regular cat cards are ALWAYS grouped side-by-side
   const sortedHand = useMemo(() => sortHandCards(game.myHand), [game.myHand]);
+
+  // Keep viewportWidth reactive so the fanned hand always fits strictly between the Left & Right Arcade HUDs
+  useEffect(() => {
+    const onResize = () => setViewportWidth(window.innerWidth);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   // Auto-dismiss match-start random turn announcement banner cleanly after 2.1s
   useEffect(() => {
@@ -963,41 +974,84 @@ export function GameTable({
     [selectedIds, sortedHand, game.copyableCardType, game.lastAttackerId, game.lastAttackerName, game.myPlayerId, game.turnsRemaining, game.discardPile]
   );
 
-  // Instant Pair / Trio / 5-Cat quick buttons when clicking 1 regular Cat card
+  // Smart automatic Pair / Trio / 5-Cat combo suggestions throughout my turn
+  // (prioritizes currently clicked cat type, or automatically surfaces best ready combos in hand!)
   const quickCatCombos = useMemo(() => {
-    if (!isMyTurn || isBusy || selectedIds.length !== 1) return null;
-    const picked = sortedHand.find((c) => c.id === selectedIds[0]);
-    if (!picked || picked.locked || !isCatCard(picked.type)) return null;
+    if (!isMyTurn || isBusy) return null;
 
-    const sameTypeUnlocked = [
-      picked,
-      ...sortedHand.filter((c) => c.id !== picked.id && c.type === picked.type && !c.locked),
-    ];
+    const unlockedCats = sortedHand.filter((c) => !c.locked && isCatCard(c.type));
+    if (unlockedCats.length < 2) return null;
 
-    // Check if player also holds 5 distinct unlocked Cat types
-    const distinctByType = new Map<CardType, CardInstance>();
-    distinctByType.set(picked.type, picked);
-    for (const c of sortedHand) {
-      if (!c.locked && isCatCard(c.type) && !distinctByType.has(c.type)) {
-        distinctByType.set(c.type, c);
+    const byType = new Map<CardType, CardInstance[]>();
+    for (const c of unlockedCats) {
+      const list = byType.get(c.type) ?? [];
+      list.push(c);
+      byType.set(c.type, list);
+    }
+
+    // If user clicked a specific unlocked regular cat, prioritize combos for that cat
+    const focusedCard =
+      selectedIds.length >= 1
+        ? sortedHand.find((c) => c.id === selectedIds[0] && !c.locked && isCatCard(c.type))
+        : undefined;
+
+    let pairIds: string[] | null = null;
+    let pairCatName: string | undefined;
+    let trioIds: string[] | null = null;
+    let trioCatName: string | undefined;
+
+    if (focusedCard) {
+      const group = byType.get(focusedCard.type) ?? [];
+      const ordered = [focusedCard, ...group.filter((c) => c.id !== focusedCard.id)];
+      if (ordered.length >= 2) {
+        pairIds = ordered.slice(0, 2).map((c) => c.id);
+        pairCatName = getCardDef(focusedCard.type).name;
+      }
+      if (ordered.length >= 3) {
+        trioIds = ordered.slice(0, 3).map((c) => c.id);
+        trioCatName = getCardDef(focusedCard.type).name;
       }
     }
-    const hasEligibleDiscard = game.discardPile.some((c) => c.type !== 'EXPLODING_KITTEN');
 
-    const pairIds =
-      sameTypeUnlocked.length >= 2 ? sameTypeUnlocked.slice(0, 2).map((c) => c.id) : null;
-    const trioIds =
-      sameTypeUnlocked.length >= 3 ? sameTypeUnlocked.slice(0, 3).map((c) => c.id) : null;
+    // Otherwise auto-detect the smartest available Pair & Trio across entire hand
+    if (!pairIds) {
+      // Prefer a pure pair (count === 2) first so we don't accidentally split a trio unless needed
+      let purePair: [CardType, CardInstance[]] | null = null;
+      let anyPair: [CardType, CardInstance[]] | null = null;
+      for (const entry of byType.entries()) {
+        if (entry[1].length === 2 && !purePair) purePair = entry;
+        if (entry[1].length >= 2 && !anyPair) anyPair = entry;
+      }
+      const chosen = purePair ?? anyPair;
+      if (chosen) {
+        pairIds = chosen[1].slice(0, 2).map((c) => c.id);
+        pairCatName = getCardDef(chosen[0]).name;
+      }
+    }
+
+    if (!trioIds) {
+      for (const [type, list] of byType.entries()) {
+        if (list.length >= 3) {
+          trioIds = list.slice(0, 3).map((c) => c.id);
+          trioCatName = getCardDef(type).name;
+          break;
+        }
+      }
+    }
+
+    // Check if player holds 5 distinct unlocked Cat types + eligible card in discard pile
+    const hasEligibleDiscard = game.discardPile.some((c) => c.type !== 'EXPLODING_KITTEN');
     const fiveIds =
-      distinctByType.size === 5 && hasEligibleDiscard
-        ? Array.from(distinctByType.values()).map((c) => c.id)
+      byType.size === 5 && hasEligibleDiscard
+        ? Array.from(byType.values()).map((list) => list[0].id)
         : null;
 
     if (!pairIds && !trioIds && !fiveIds) return null;
     return {
-      catName: getCardDef(picked.type).name,
       pairIds,
+      pairCatName,
       trioIds,
+      trioCatName,
       fiveIds,
     };
   }, [isMyTurn, isBusy, selectedIds, sortedHand, game.discardPile]);
@@ -1399,30 +1453,38 @@ export function GameTable({
   // Messy-yet-neat visible discard stack
   const visibleDiscards = game.discardPile.slice(-10);
 
-  // Dynamic fan overlap for player's hand (card width = 126px, left vertical spine = 28px)
+  // Dynamic fan overlap & corridor scale mathematically bounded so even 20+ cards NEVER encroach on Left/Right HUDs
   const handCount = sortedHand.length;
-  const overlapPx =
-    handCount <= 5
-      ? -32
-      : handCount <= 8
-        ? -50
-        : handCount <= 11
-          ? -64
-          : handCount <= 15
-            ? -78
-            : -88;
+  const sideHudReserve = viewportWidth >= 1280 ? 304 : 276;
+  const availCenterWidth = Math.max(210, viewportWidth - sideHudReserve * 2 - 44);
+  const cardWidthPx = 126;
+  const maxStep =
+    handCount <= 1
+      ? 92
+      : Math.floor((availCenterWidth - cardWidthPx) / (handCount - 1));
+  const stepPx = Math.max(12, Math.min(92, maxStep));
+  const overlapPx = Math.max(-114, Math.min(-34, stepPx - cardWidthPx));
+  const naturalHandWidth = cardWidthPx + Math.max(0, handCount - 1) * stepPx;
+  const handScale =
+    naturalHandWidth > availCenterWidth
+      ? Math.max(0.72, availCenterWidth / naturalHandWidth)
+      : 1;
+  // Remaining horizontal margin on each side before touching the Left/Right Pinball HUDs
+  const sideHeadroomPx = Math.max(0, (availCenterWidth - naturalHandWidth * handScale) / 2);
 
   // Refs synced each render so the 60/120fps hand spring-velocity loop reads fresh values without restarting
   const handStateRef = useRef({
     cards: sortedHand,
     selectedIds,
     overlapPx,
+    sideHeadroomPx,
     heldIds: heldDrag?.ids ?? ([] as string[]),
   });
   handStateRef.current = {
     cards: sortedHand,
     selectedIds,
     overlapPx,
+    sideHeadroomPx,
     heldIds: heldDrag?.ids ?? [],
   };
 
@@ -1442,7 +1504,13 @@ export function GameTable({
       const dt = Math.min(1.8, Math.max(0.35, (now - lastTime) / 16.667));
       lastTime = now;
 
-      const { cards, selectedIds: selIds, overlapPx: ovPx, heldIds } = handStateRef.current;
+      const {
+        cards,
+        selectedIds: selIds,
+        overlapPx: ovPx,
+        sideHeadroomPx: headroom,
+        heldIds,
+      } = handStateRef.current;
       const count = cards.length;
       if (count > 0) {
         const analogH = heldIds.length > 0 ? null : analogHoverRef.current;
@@ -1458,10 +1526,12 @@ export function GameTable({
         }
 
         const mid = (count - 1) / 2;
-        const maxAngle = Math.min(18, Math.max(0, (count - 1) * 2.1));
-        // Adaptive reveal gap: clears full overlap so hovered card is 100% visible while
-        // guaranteeing cursor stays inside card i+1 when stepping right (capped at 96px < 126px card width)
-        const revealGap = Math.min(96, Math.max(24, -ovPx + 6));
+        const maxAngle = Math.min(14, Math.max(0, (count - 1) * 1.6));
+        // Adaptive reveal gap: keeps hovered card 100% exposed (z-index 45) while capping outer push
+        // when the hand is wide so outer cards NEVER spill into the Left or Right Pinball HUDs!
+        const rawRevealGap = Math.min(92, Math.max(22, -ovPx + 6));
+        const maxSafeOuterPush = Math.max(20, Math.min(rawRevealGap, headroom + 22));
+        const isDenseHand = count >= 9;
 
         // Strictly monotonic critically-damped exponential tracking (ZERO overshoot / ZERO bounce on hover!)
         const alphaPos = 1 - Math.pow(0.72, dt);
@@ -1474,7 +1544,7 @@ export function GameTable({
 
           const t = count > 1 ? (i - mid) / mid : 0;
           const baseRot = t * maxAngle;
-          const baseY = t * t * Math.min(22, count * 1.8);
+          const baseY = t * t * Math.min(18, count * 1.5);
 
           // 1. Continuous analog wave lift:
           //    - Hovered crest (d=0): -45px (25% of 178px card height)
@@ -1491,13 +1561,18 @@ export function GameTable({
             straighten = 0.55 * Math.exp(-(d * d) / 0.5);
 
             if (d > 0.05) {
-              // Smooth sigmoid push-right so immediate right neighbor clears 100% of hovered card
+              // Smooth sigmoid push-right, damped near the right boundary on dense hands to respect HUD corridor
               const s = Math.min(1, Math.max(0, (d - 0.05) / 0.8));
               const smooth = s * s * (3 - 2 * s);
-              const packDecay = Math.pow(0.84, Math.max(0, d - 1));
-              pushX = revealGap * smooth * packDecay;
+              const packDecay = Math.pow(isDenseHand ? 0.68 : 0.82, Math.max(0, d - 1));
+              // Taper outer rightmost cards so the right edge never pokes into the Chat HUD
+              const rightFraction = count > 1 ? i / (count - 1) : 0;
+              const edgeFactor = isDenseHand ? 1 - 0.55 * Math.pow(rightFraction, 2) : 1;
+              pushX = Math.min(maxSafeOuterPush, rawRevealGap * edgeFactor) * smooth * packDecay;
             } else if (d < -0.15) {
-              pushX = -5 * Math.exp(-((d + 1) * (d + 1)) / 2.0);
+              const leftFraction = count > 1 ? 1 - i / (count - 1) : 0;
+              const leftClamp = isDenseHand ? 1 - 0.55 * Math.pow(leftFraction, 2) : 1;
+              pushX = -Math.min(12, headroom * 0.4 + 4) * leftClamp * Math.exp(-((d + 1) * (d + 1)) / 2.0);
             }
           }
 
@@ -2013,11 +2088,13 @@ export function GameTable({
             <div className="flex flex-col items-center gap-1.5">
               <div
                 data-table-zone="discard"
+                onMouseEnter={() => setIsHoveringDiscard(true)}
+                onMouseLeave={() => setIsHoveringDiscard(false)}
                 onClick={(e) => {
                   e.stopPropagation();
                   setShowHistory(true);
                 }}
-                title="Kéo bài thả vào bàn để đánh — bấm để xem lịch sử bài bỏ"
+                title="Di chuột để soi lá bài bỏ — bấm để xem lịch sử bài bỏ"
                 className={[
                   'relative w-36 h-48 sm:w-44 sm:h-52 flex items-center justify-center transition-transform duration-150 cursor-pointer',
                   dragOverCenter ? 'scale-105' : '',
@@ -2530,211 +2607,83 @@ export function GameTable({
         />
       </main>
 
-      {/* Static & Animated Pixel Cats decorating the outer HUD edges */}
-      <PixelHudCats isMyTurn={isMyTurn} isDanger={isMyBombDefuse} />
+      {/* Subtle bottom vignette strictly BEHIND both Arcade HUDs and fanned hand (never dims HUD!) */}
+      <div className="pointer-events-none fixed bottom-0 inset-x-0 h-28 z-[5] bg-gradient-to-t from-[#090610]/85 to-transparent" />
 
-      {/* === BOTTOM PLAYER HUD & FANNED HAND (XÒE QUẠT) === */}
+      {/* Dual-Corner Game Arcade HUD (2 separate blocks on Bottom-Left & 2 separate blocks on Bottom-Right) */}
+      <ArcadePlayerHud
+        me={me}
+        myPlayerId={game.myPlayerId}
+        handCount={sortedHand.length}
+        deckCount={game.deckCount}
+        turnsRemaining={game.turnsRemaining}
+        isMyTurn={isMyTurn}
+        isBusy={isBusy}
+        isDanger={isMyBombDefuse}
+        turnRemainingSec={turnRemainingSec}
+        turnProgress={turnProgress}
+        isTurnUrgent={isTurnUrgent}
+        hoveredCard={
+          hoveredCardId
+            ? sortedHand.find((c) => c.id === hoveredCardId) ?? null
+            : isHoveringDiscard
+              ? game.discardPile[game.discardPile.length - 1] ?? null
+              : null
+        }
+        hoveredSource={
+          hoveredCardId
+            ? 'hand'
+            : isHoveringDiscard && game.discardPile.length > 0
+              ? 'discard'
+              : null
+        }
+        selectedCards={selectedIds
+          .map((id) => sortedHand.find((c) => c.id === id))
+          .filter((c): c is CardInstance => Boolean(c))}
+        selectionInfo={{
+          canPlay: selectionInfo.canPlay,
+          label: selectionInfo.label,
+          hint: selectionInfo.hint,
+        }}
+        quickCatCombos={quickCatCombos}
+        showEmojiPicker={showEmojiPicker}
+        onToggleEmojiPicker={() => setShowEmojiPicker((v) => !v)}
+        onSendEmoji={onSendEmoji}
+        chatMessages={chatMessages}
+        onSendChat={onSendChat}
+        onClearSelection={() => setSelectedIds([])}
+        onAttemptPlay={attemptPlay}
+        onDrawCard={onDrawCard}
+      />
+
+      {/* === CENTERED FANNED HAND (XÒE QUẠT) — Transparent footer so Left/Right Arcade HUDs stay 100% crisp === */}
       <footer
         data-player-anchor={game.myPlayerId}
-        className="relative z-20 bg-gradient-to-t from-[#0b0712] via-[#120c1d]/92 to-transparent pt-1.5 pb-2 px-3 sm:px-6"
+        className="relative z-[35] pointer-events-none pt-1 pb-1.5 px-3 sm:px-6"
       >
-        {/* Action HUD Bar + My Turn Countdown + Inline Pair/Trio Quick Buttons */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2 mb-1"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            {me && (
-              <div className="flex items-center gap-2 pixel-panel bg-[#1b1429] px-2.5 py-1">
-                <span
-                  className="flex h-6 w-6 items-center justify-center rounded-md border border-black p-0.5 shrink-0"
-                  style={{
-                    backgroundColor:
-                      AVATAR_OPTIONS.find((a) => a.id === me.avatarId)?.bg ?? AVATAR_OPTIONS[0].bg,
-                  }}
-                >
-                  <PixelAvatar avatarId={me.avatarId} dead={!me.alive} className="w-5 h-5" />
-                </span>
-                <span className="text-xs font-extrabold text-amber-50 truncate max-w-[100px]">
-                  {me.name}
-                </span>
-                {!me.alive && (
-                  <span className="bg-red-600 px-1.5 py-0.5 text-[9px] font-pixel text-white">
-                    BỊ LOẠI
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* My Turn Countdown Meter */}
-            {isMyTurn && turnRemainingSec !== null && !isBusy && (
-              <div className="flex items-center gap-2 pixel-panel bg-black/70 px-2.5 py-1">
-                <Clock
-                  className={[
-                    'w-3.5 h-3.5',
-                    isTurnUrgent ? 'text-red-400 animate-bounce' : 'text-emerald-400',
-                  ].join(' ')}
-                />
-                <div className="w-20 sm:w-28 h-2 bg-zinc-800 border border-black overflow-hidden">
-                  <div
-                    className={[
-                      'h-full transition-all duration-100',
-                      isTurnUrgent ? 'bg-red-500' : 'bg-emerald-400',
-                    ].join(' ')}
-                    style={{ width: `${turnProgress}%` }}
-                  />
-                </div>
-                <span
-                  className={[
-                    'font-pixel text-xs w-8 text-right',
-                    isTurnUrgent ? 'text-red-400 animate-pulse' : 'text-amber-200',
-                  ].join(' ')}
-                >
-                  {turnRemainingSec}s
-                </span>
-              </div>
-            )}
-
-            {/* Emoji Picker Button + Popover */}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setShowEmojiPicker((v) => !v)}
-                className={[
-                  'pixel-btn flex items-center gap-1 px-2.5 py-1.5 text-xs font-extrabold cursor-pointer',
-                  showEmojiPicker
-                    ? 'bg-amber-400 text-zinc-950'
-                    : 'bg-zinc-800 text-amber-200',
-                ].join(' ')}
-                title="Gửi Emoji cảm xúc"
-              >
-                <Smile className="w-4 h-4" />
-                <span className="hidden sm:inline">Emoji</span>
-              </button>
-
-              {showEmojiPicker && (
-                <div className="absolute bottom-11 left-0 z-50 w-72 sm:w-80 pixel-panel bg-[#1a1228]/98 p-3 shadow-2xl">
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300/85 mb-2 px-1">
-                    Emoji Pixel động
-                  </div>
-                  <div className="grid grid-cols-5 gap-2">
-                    {EMOJI_REACTIONS.map((item) => (
-                      <button
-                        key={item.emoji}
-                        type="button"
-                        onClick={() => {
-                          onSendEmoji(item.emoji);
-                          setShowEmojiPicker(false);
-                        }}
-                        title={item.label}
-                        className="flex flex-col items-center justify-center rounded-xl border border-white/10 bg-white/5 py-2 hover:bg-amber-400/20 hover:border-amber-300/60 hover:scale-110 transition cursor-pointer"
-                      >
-                        <PixelEmoji emoji={item.emoji} className="w-8 h-8" />
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {selectedIds.length > 0 && (
-              <div className="hidden lg:flex items-center gap-1.5 bg-amber-950/80 border border-amber-300/40 px-2.5 py-1 text-[11px] font-bold text-amber-100 max-w-sm truncate">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span className="truncate">{selectionInfo.hint}</span>
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center flex-wrap gap-2 ml-auto">
-            {quickCatCombos?.pairIds && (
-              <button
-                onClick={() => attemptPlay(quickCatCombos.pairIds!)}
-                className="pixel-btn bg-amber-400 px-3 py-1.5 text-xs sm:text-sm font-black text-zinc-950 cursor-pointer"
-                title="Đánh 2 lá Mèo giống nhau để cướp ngẫu nhiên 1 lá"
-              >
-                ⚡ Đánh Đôi (2)
-              </button>
-            )}
-
-            {quickCatCombos?.trioIds && (
-              <button
-                onClick={() => attemptPlay(quickCatCombos.trioIds!)}
-                className="pixel-btn bg-orange-500 px-3 py-1.5 text-xs sm:text-sm font-black text-white cursor-pointer"
-                title="Đánh 3 lá Mèo giống nhau để đoán tên lá muốn lấy"
-              >
-                🔥 Đánh Bộ 3 (3)
-              </button>
-            )}
-
-            {quickCatCombos?.fiveIds && (
-              <button
-                onClick={() => attemptPlay(quickCatCombos.fiveIds!)}
-                className="pixel-btn bg-fuchsia-500 px-3 py-1.5 text-xs sm:text-sm font-black text-white cursor-pointer"
-                title="Đánh 5 lá Mèo khác nhau để chọn 1 lá từ sấp bài bỏ"
-              >
-                🌟 Bộ 5 Mèo
-              </button>
-            )}
-
-            {selectedIds.length > 0 && (
-              <button
-                onClick={() => setSelectedIds([])}
-                className="pixel-btn bg-zinc-700 px-2.5 py-1.5 text-xs font-bold text-amber-100 cursor-pointer"
-                title="Bỏ chọn tất cả"
-              >
-                Bỏ chọn ({selectedIds.length})
-              </button>
-            )}
-
-            <button
-              disabled={!isMyTurn || isBusy || selectedIds.length === 0}
-              onClick={() => attemptPlay()}
-              className={[
-                'pixel-btn flex items-center gap-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-black disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer',
-                selectionInfo.canPlay
-                  ? 'bg-amber-400 text-zinc-950'
-                  : 'bg-zinc-600 text-zinc-200',
-              ].join(' ')}
-            >
-              <Hand className="w-4 h-4" />
-              {selectedIds.length > 0 ? selectionInfo.label : 'Đánh bài'}
-            </button>
-
-            <button
-              disabled={!isMyTurn || isBusy || game.deckCount === 0}
-              onClick={onDrawCard}
-              className={[
-                'pixel-btn flex items-center gap-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-black disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer',
-                isMyTurn && !isBusy
-                  ? 'bg-emerald-400 text-emerald-950'
-                  : 'bg-zinc-700 text-amber-100',
-              ].join(' ')}
-            >
-              Bốc bài
-              {isMyTurn && game.turnsRemaining > 1 && (
-                <span className="bg-red-600 px-1.5 py-0.5 text-[10px] font-pixel text-white border border-black">
-                  còn {game.turnsRemaining}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-
         {/* === FANNED OVERLAPPED HAND (60FPS ANALOG WAVE + VELOCITY + RIGHT PUSH-REVEAL) === */}
-        <div
-          onMouseMove={handleHandMouseMove}
-          onMouseLeave={() => {
-            analogHoverRef.current = null;
-            setHoveredCardId(null);
-          }}
-          className="relative max-w-6xl mx-auto flex items-end justify-center pt-14 pb-3 px-6 min-h-[234px] overflow-visible"
-        >
+        <div className="relative mx-auto flex items-end justify-center pt-14 pb-2.5 px-2 min-h-[224px] overflow-visible">
           {sortedHand.length === 0 ? (
             <div className="text-sm font-bold text-amber-100/50 pb-12">
               Bạn không còn lá bài nào trên tay.
             </div>
           ) : (
-            <div className="flex items-end justify-center">
+            <div
+              onMouseMove={handleHandMouseMove}
+              onMouseLeave={() => {
+                analogHoverRef.current = null;
+                setHoveredCardId(null);
+              }}
+              style={
+                handScale < 1
+                  ? {
+                      transform: `scale(${handScale})`,
+                      transformOrigin: 'bottom center',
+                    }
+                  : undefined
+              }
+              className="pointer-events-auto inline-flex items-end justify-center pt-6 -mt-6 px-2"
+            >
               {sortedHand.map((card, i) => {
                 const isSelected = selectedIds.includes(card.id);
                 const isHovered = !heldDrag && hoveredCardId === card.id;

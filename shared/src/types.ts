@@ -218,6 +218,15 @@ export interface EmojiEvent {
   timestamp: number;
 }
 
+export interface ChatMessage {
+  id: string;
+  playerId: string;
+  playerName: string;
+  avatarId: string;
+  text: string;
+  timestamp: number;
+}
+
 export interface GameLogEntry {
   id: string;
   text: string;
@@ -252,6 +261,7 @@ export interface GameView {
   peekData: PeekModalData | null;
   activeArrow: TargetArrowEvent | null;
   logs: GameLogEntry[];
+  chatMessages: ChatMessage[];
   winnerId: string | null;
   winnerName: string | null;
   serverTime: number;
@@ -336,6 +346,10 @@ export interface ClientToServerEvents {
   'game:dismissPeek': () => void;
   'game:hoverTarget': (payload: { targetId: string | null; label?: string }) => void;
   'game:emoji': (emoji: string) => void;
+  'game:chat': (
+    text: string,
+    cb?: (res: { ok: boolean; error?: string }) => void
+  ) => void;
 }
 
 export interface ServerToClientEvents {
@@ -344,6 +358,7 @@ export interface ServerToClientEvents {
   'game:sfx': (sfx: SfxEvent, intensity?: number) => void;
   'game:anim': (anim: CardAnimEvent) => void;
   'game:emoji': (event: EmojiEvent) => void;
+  'game:chat': (message: ChatMessage) => void;
 }
 
 export type SfxEvent =
@@ -371,4 +386,5 @@ export type SfxEvent =
   | 'error'
   | 'timeout'
   | 'bomb_drawn'
-  | 'emoji';
+  | 'emoji'
+  | 'chat';

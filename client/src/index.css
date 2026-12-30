@@ -1054,3 +1054,165 @@
 .animate-land-lightning {
   animation: landPixelLightning 920ms linear forwards;
 }
+
+/* === CARTOON PIXEL-ART CAT THEME SEAMLESS L-SHAPED HUD === */
+.cat-hud-surface {
+  background-color: #251934;
+}
+
+/* Top Wing — Honey-Caramel Calico Pixel Frame (Left HUD) */
+.cat-hud-left-top {
+  background-color: #251934;
+  border: 3px solid #09090b;
+  border-radius: 6px 6px 6px 0;
+  box-shadow:
+    inset 0 3px 0 #fde68a,
+    inset 3px 0 0 #f59e0b,
+    inset -3px 0 0 #d97706,
+    inset 0 -3px 0 #b45309,
+    4px 4px 0 rgba(9, 9, 11, 0.72);
+}
+
+/* Bottom Body — Seamlessly fused underneath Left Top Wing (no top border!) */
+.cat-hud-left-bottom {
+  background-color: #251934;
+  border-left: 3px solid #09090b;
+  border-right: 3px solid #09090b;
+  border-bottom: 3px solid #09090b;
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+  box-shadow:
+    inset 3px 0 0 #f59e0b,
+    inset -3px 0 0 #d97706,
+    inset 0 -3px 0 #b45309,
+    4px 5px 0 rgba(9, 9, 11, 0.78);
+}
+
+/* Top Wing — Warm Peach-Tangerine Pixel Frame (Right HUD) */
+.cat-hud-right-top {
+  background-color: #251934;
+  border: 3px solid #09090b;
+  border-radius: 6px 6px 0 6px;
+  box-shadow:
+    inset 0 3px 0 #fed7aa,
+    inset 3px 0 0 #fb923c,
+    inset -3px 0 0 #ea580c,
+    inset 0 -3px 0 #c2410c,
+    4px 4px 0 rgba(9, 9, 11, 0.72);
+}
+
+/* Bottom Body — Seamlessly fused underneath Right Top Wing (no top border!) */
+.cat-hud-right-bottom {
+  background-color: #251934;
+  border-left: 3px solid #09090b;
+  border-right: 3px solid #09090b;
+  border-bottom: 3px solid #09090b;
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+  box-shadow:
+    inset 3px 0 0 #fb923c,
+    inset -3px 0 0 #ea580c,
+    inset 0 -3px 0 #c2410c,
+    4px 5px 0 rgba(9, 9, 11, 0.78);
+}
+
+/* Clean Cartoon Pixel Inner Tile (Inspector Screen & Group Chat Well) */
+.cat-pixel-well {
+  background-color: #170f24;
+  border: 2px solid #09090b;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px 0 rgba(0, 0, 0, 0.55),
+    inset 0 -2px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Crisp Chunky Cartoon Pixel Button */
+.cat-pixel-btn {
+  border: 2px solid #09090b;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.36),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.28),
+    2px 3px 0 #09090b;
+  transition: transform 60ms steps(2, end), box-shadow 60ms steps(2, end), filter 80ms ease;
+}
+
+.cat-pixel-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.cat-pixel-btn:active:not(:disabled) {
+  transform: translate(1px, 2px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.2),
+    1px 1px 0 #09090b;
+}
+
+/* Crisp Pixel Popover Frame (Emoji Tray) */
+.cat-pixel-popover {
+  background-color: #251934;
+  border: 3px solid #09090b;
+  border-radius: 6px;
+  box-shadow:
+    inset 0 3px 0 #fde68a,
+    inset 3px 0 0 #f59e0b,
+    inset -3px 0 0 #d97706,
+    inset 0 -3px 0 #b45309,
+    5px 6px 0 rgba(9, 9, 11, 0.85);
+}
+
+/* Thin sleek scrollbar inside pixel cat chat & card inspector */
+.arcade-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.arcade-scroll::-webkit-scrollbar-track {
+  background: rgba(9, 9, 11, 0.45);
+  border-radius: 2px;
+}
+.arcade-scroll::-webkit-scrollbar-thumb {
+  background: #f59e0b;
+  border-radius: 2px;
+}
+.arcade-scroll::-webkit-scrollbar-thumb:hover {
+  background: #fbbf24;
+}
+
+/* === COMBO 5 CATS FRAMELESS TREASURE PICK ANIMATIONS === */
+@keyframes combo5CardDeal {
+  0% {
+    opacity: 0;
+    transform: translateY(26px) scale(0.84);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.combo5-card-enter {
+  opacity: 0;
+  animation: combo5CardDeal 340ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes combo5GlowPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 2px #fde047,
+      0 0 22px 4px rgba(250, 204, 21, 0.72),
+      0 14px 28px rgba(0, 0, 0, 0.8);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px #fef08a,
+      0 0 34px 8px rgba(253, 224, 71, 0.92),
+      0 18px 34px rgba(0, 0, 0, 0.85);
+  }
+}
+
+.combo5-card-spotlight {
+  animation: combo5GlowPulse 1.3s ease-in-out infinite;
+}

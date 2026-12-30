@@ -592,6 +592,12 @@ export function playSfx(event: SfxEvent, intensity = 1): void {
       // Cute bubble pop chime
       tone(540, 0.075, 'sine', 0.085, 0, 920);
       break;
+
+    case 'chat':
+      // Crisp, subtle retro arcade chat message blip
+      tone(740, 0.045, 'square', 0.032, 0);
+      tone(988, 0.06, 'triangle', 0.048, 0.042);
+      break;
   }
 }
 

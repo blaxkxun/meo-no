@@ -8,6 +8,7 @@ import {
   canPlayerPlayCounter,
   canPlayerPlayNope,
   type CardAnimEvent,
+  type ChatMessage,
   type ClientToServerEvents,
   type EmojiEvent,
   type ServerToClientEvents,
@@ -103,6 +104,16 @@ function broadcastEmoji(roomCode: string, event: EmojiEvent): void {
   }
 }
 
+function broadcastChat(roomCode: string, message: ChatMessage): void {
+  const room = roomManager.getByRoomCode(roomCode);
+  if (!room) return;
+  for (const p of room.players) {
+    if (!p.isBot && p.socketId) {
+      io.to(p.socketId).emit('game:chat', message);
+    }
+  }
+}
+
 function scheduleBotTurn(roomCode: string): void {
   if (botTimers.has(roomCode)) return;
   const room = roomManager.getByRoomCode(roomCode);
@@ -145,6 +156,7 @@ const roomManager = new RoomManager({
   onSfx: broadcastSfx,
   onAnim: broadcastAnim,
   onEmoji: broadcastEmoji,
+  onChat: broadcastChat,
   onScheduleBot: scheduleBotTurn,
 });
 
@@ -348,6 +360,13 @@ io.on('connection', (socket) => {
     const ctx = roomManager.getContextBySocket(socket.id);
     if (!ctx || typeof emoji !== 'string') return;
     ctx.room.sendEmoji(ctx.playerId, emoji);
+  });
+
+  socket.on('game:chat', (text, cb) => {
+    const reply = typeof cb === 'function' ? cb : () => undefined;
+    const ctx = roomManager.getContextBySocket(socket.id);
+    if (!ctx) return reply({ ok: false, error: 'Bạn chưa ở trong phòng nào!' });
+    reply(ctx.room.sendChat(ctx.playerId, text));
   });
 
   socket.on('disconnect', () => {
