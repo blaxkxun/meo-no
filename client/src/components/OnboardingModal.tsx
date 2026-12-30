@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { AVATAR_OPTIONS, type PlayerIdentity } from '@meo-no/shared';
 import { CardBack } from './PlayingCard';
+import { PixelAvatar } from './PixelAvatar';
 
 interface OnboardingModalProps {
   initial?: PlayerIdentity | null;
@@ -104,10 +105,10 @@ export function OnboardingModal({
                     ].join(' ')}
                   >
                     <span
-                      className="flex h-10 w-10 items-center justify-center rounded-full text-2xl shadow-inner"
+                      className="flex h-12 w-12 items-center justify-center rounded-xl border-2 border-black shadow-[2px_2px_0_#000] p-1"
                       style={{ backgroundColor: av.bg }}
                     >
-                      {av.emoji}
+                      <PixelAvatar avatarId={av.id} className="w-10 h-10" />
                     </span>
                     <span className="text-[10px] font-bold text-amber-100/85 truncate w-full text-center">
                       {av.label}

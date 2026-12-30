@@ -36,6 +36,7 @@ import {
   sortHandCards,
 } from '@meo-no/shared';
 import { CardBack, PlayingCard } from './PlayingCard';
+import { PixelAvatar } from './PixelAvatar';
 import { PixelEmoji } from './PixelEmoji';
 import { TargetArrow } from './TargetArrow';
 import { BgmVolumeControl } from './BgmVolumeControl';
@@ -1901,14 +1902,14 @@ export function GameTable({
                   <div className="relative shrink-0">
                     <span
                       className={[
-                        'flex h-10 w-10 items-center justify-center rounded-xl border-2 text-xl shadow-[2px_2px_0_#000]',
+                        'flex h-10 w-10 items-center justify-center rounded-xl border-2 shadow-[2px_2px_0_#000] p-0.5',
                         isTurn && opp.alive
                           ? 'border-emerald-300 ring-2 ring-emerald-400/50'
                           : 'border-black',
                       ].join(' ')}
                       style={{ backgroundColor: av.bg }}
                     >
-                      {opp.alive ? av.emoji : '💀'}
+                      <PixelAvatar avatarId={av.id} dead={!opp.alive} className="w-9 h-9" />
                     </span>
                     {opp.isBot ? (
                       <span
@@ -2284,10 +2285,14 @@ export function GameTable({
           <div className="flex items-center gap-2 min-w-0">
             {me && (
               <div className="flex items-center gap-2 pixel-panel bg-[#1b1429] px-2.5 py-1">
-                <span className="text-base">
-                  {me.alive
-                    ? (AVATAR_OPTIONS.find((a) => a.id === me.avatarId)?.emoji ?? '🐱')
-                    : '💀'}
+                <span
+                  className="flex h-6 w-6 items-center justify-center rounded-md border border-black p-0.5 shrink-0"
+                  style={{
+                    backgroundColor:
+                      AVATAR_OPTIONS.find((a) => a.id === me.avatarId)?.bg ?? AVATAR_OPTIONS[0].bg,
+                  }}
+                >
+                  <PixelAvatar avatarId={me.avatarId} dead={!me.alive} className="w-5 h-5" />
                 </span>
                 <span className="text-xs font-extrabold text-amber-50 truncate max-w-[100px]">
                   {me.name}

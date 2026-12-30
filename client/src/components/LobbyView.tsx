@@ -30,6 +30,7 @@ import {
   type RoomSettings,
 } from '@meo-no/shared';
 import { CardBack, PlayingCard } from './PlayingCard';
+import { PixelAvatar } from './PixelAvatar';
 import { BgmVolumeControl } from './BgmVolumeControl';
 
 interface LobbyViewProps {
@@ -179,10 +180,10 @@ export function LobbyView({
             className="flex items-center gap-2 rounded-xl border-2 border-amber-300/35 bg-black/45 pl-1.5 pr-3 py-1 hover:bg-black/65 transition cursor-pointer"
           >
             <span
-              className="flex h-7 w-7 items-center justify-center rounded-full text-base border border-black"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-black p-0.5"
               style={{ backgroundColor: myAvatar.bg }}
             >
-              {myAvatar.emoji}
+              <PixelAvatar avatarId={myAvatar.id} className="w-7 h-7" />
             </span>
             <span className="text-xs font-bold text-amber-50 max-w-[110px] truncate">
               {identity.name}
@@ -433,10 +434,10 @@ export function LobbyView({
                         <div className="flex items-center gap-3 min-w-0">
                           <div className="relative shrink-0">
                             <span
-                              className="flex h-11 w-11 items-center justify-center rounded-xl text-2xl border-2 border-black shadow-[2px_2px_0_#000]"
+                              className="flex h-11 w-11 items-center justify-center rounded-xl border-2 border-black shadow-[2px_2px_0_#000] p-0.5"
                               style={{ backgroundColor: av.bg }}
                             >
-                              {av.emoji}
+                              <PixelAvatar avatarId={av.id} className="w-9 h-9" />
                             </span>
                             <span className="absolute -top-1.5 -left-1.5 rounded bg-zinc-900 px-1 text-[9px] font-black text-amber-200 border border-white/20">
                               #{seatIdx + 1}

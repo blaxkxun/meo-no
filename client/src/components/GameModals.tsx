@@ -763,7 +763,7 @@ export function BargainInsertModal({
   );
 }
 
-/* 4. Draw Random Modal (pick exact position in draw pile) */
+/* 4. Draw Random Modal — Frameless frosted overlay + smart hover-to-pick deck bar (matches DeckInsertModal) */
 export function DrawRandomModal({
   deckSize,
   onPick,
@@ -771,32 +771,179 @@ export function DrawRandomModal({
   deckSize: number;
   onPick: (pos: number) => void;
 }) {
+  const maxIdx = Math.max(0, deckSize - 1);
+  const [hoveredIdx, setHoveredIdx] = useState(0);
+  const [isHoveringTrack, setIsHoveringTrack] = useState(false);
+  const trackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setHoveredIdx(0);
+    setIsHoveringTrack(false);
+  }, [deckSize]);
+
+  const computeIdxFromClientX = (clientX: number): number => {
+    if (maxIdx <= 0 || !trackRef.current) return 0;
+    const rect = trackRef.current.getBoundingClientRect();
+    if (rect.width <= 0) return 0;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return Math.round(ratio * maxIdx);
+  };
+
+  const handleTrackPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    setIsHoveringTrack(true);
+    setHoveredIdx(computeIdxFromClientX(e.clientX));
+  };
+
+  const handleTrackClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    onPick(computeIdxFromClientX(e.clientX));
+  };
+
+  const visualSlices = Math.max(1, Math.min(deckSize, 26));
+  const pointerPct = maxIdx > 0 ? (hoveredIdx / maxIdx) * 100 : 50;
+  const activeSliceIdx =
+    maxIdx > 0 ? Math.round((hoveredIdx / maxIdx) * (visualSlices - 1)) : 0;
+
+  const posText =
+    hoveredIdx === 0
+      ? `Lá #1 • ĐỈNH`
+      : hoveredIdx === maxIdx
+        ? `Lá #${deckSize} • ĐÁY`
+        : `Lá #${hoveredIdx + 1} / ${deckSize}`;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-      <div className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-3xl border border-emerald-300/40 bg-gradient-to-b from-[#072e19] to-[#05140c] p-6 shadow-2xl text-center">
-        <h3 className="font-display text-2xl text-amber-50">Bốc Ngẫu Nhiên</h3>
-        <p className="text-xs text-emerald-100/75 mt-1 mb-4">
-          Chọn <strong>1 vị trí bất kỳ</strong> từ #1 (đỉnh) đến #{deckSize} (đáy) trong sấp bài!
+    <div
+      onClick={(e) => e.stopPropagation()}
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-4 sm:p-6 bg-black/78 backdrop-blur-md select-none"
+    >
+      {/* Clean Frameless Header */}
+      <div className="w-full max-w-2xl text-center mb-5">
+        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/25 px-3.5 py-1 text-xs font-extrabold text-emerald-200 border border-emerald-300/45 mb-2 shadow">
+          🎲 Bốc Ngẫu Nhiên ({deckSize} lá trong sấp)
+        </div>
+
+        <h3 className="font-display text-3xl sm:text-4xl text-white drop-shadow-[0_3px_0_rgba(0,0,0,0.9)]">
+          Chọn 1 Lá Trong Sấp Bài
+        </h3>
+
+        <p className="text-sm font-semibold text-white/90 mt-1.5 drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)]">
+          Chọn nhanh <strong className="text-emerald-300">ĐỈNH / GIỮA / ĐÁY / NGẪU NHIÊN</strong> hoặc di chuột lướt trên sấp bài rồi bấm để bốc ngay!
         </p>
-        <div className="flex-1 overflow-y-auto grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2.5 p-2">
-          {Array.from({ length: deckSize }).map((_, idx) => (
-            <button
-              key={idx}
-              onClick={() => onPick(idx)}
-              className="flex flex-col items-center gap-1 cursor-pointer group"
-            >
+      </div>
+
+      {/* Smart 1-Click Quick-Pick Bar */}
+      <div className="flex items-center justify-center flex-wrap gap-3 mb-6">
+        <button
+          type="button"
+          onClick={() => onPick(0)}
+          onMouseEnter={() => setHoveredIdx(0)}
+          className="pixel-btn bg-emerald-400 px-4 py-2 text-xs sm:text-sm font-black text-emerald-950 cursor-pointer transition-transform hover:-translate-y-0.5"
+        >
+          ▲ Bốc ĐỈNH (#1)
+        </button>
+
+        {deckSize >= 3 && (
+          <button
+            type="button"
+            onClick={() => onPick(Math.floor(deckSize / 2))}
+            onMouseEnter={() => setHoveredIdx(Math.floor(deckSize / 2))}
+            className="pixel-btn bg-zinc-800 px-4 py-2 text-xs sm:text-sm font-extrabold text-emerald-200 cursor-pointer transition-transform hover:-translate-y-0.5 hover:bg-zinc-700"
+          >
+            ◆ Bốc GIỮA (#{Math.floor(deckSize / 2) + 1})
+          </button>
+        )}
+
+        {deckSize >= 2 && (
+          <button
+            type="button"
+            onClick={() => onPick(maxIdx)}
+            onMouseEnter={() => setHoveredIdx(maxIdx)}
+            className="pixel-btn bg-zinc-800 px-4 py-2 text-xs sm:text-sm font-extrabold text-amber-100 cursor-pointer transition-transform hover:-translate-y-0.5 hover:bg-zinc-700"
+          >
+            ▼ Bốc ĐÁY (#{deckSize})
+          </button>
+        )}
+
+        {deckSize >= 2 && (
+          <button
+            type="button"
+            onClick={() => onPick(Math.floor(Math.random() * deckSize))}
+            className="pixel-btn bg-amber-400 px-4 py-2 text-xs sm:text-sm font-black text-zinc-950 cursor-pointer transition-transform hover:-translate-y-0.5"
+          >
+            🎲 Bốc Bất Kỳ!
+          </button>
+        )}
+      </div>
+
+      {/* Frameless Smart Interactive Hover-to-Pick Deck Track */}
+      <div className="w-full max-w-4xl px-4 sm:px-8">
+        <div
+          ref={trackRef}
+          onPointerMove={handleTrackPointerMove}
+          onPointerLeave={() => setIsHoveringTrack(false)}
+          onClick={handleTrackClick}
+          className="relative h-56 sm:h-60 w-full flex items-end justify-center pb-5 cursor-pointer touch-none"
+          title="Di chuột để chọn vị trí lá bài và bấm để bốc ngay"
+        >
+          {/* Floating Card-Back & Live Index Indicator riding smoothly above cursor */}
+          <div
+            style={{ left: `${pointerPct}%` }}
+            className="pointer-events-none absolute top-0 -translate-x-1/2 z-30 flex flex-col items-center transition-[left] duration-75 ease-out"
+          >
+            <span className="mb-1.5 rounded-full bg-emerald-400 px-3 py-0.5 text-xs font-black text-emerald-950 border-2 border-black shadow whitespace-nowrap">
+              {posText}
+            </span>
+            <div className="scale-[0.82] origin-top drop-shadow-[0_10px_24px_rgba(0,0,0,0.85)]">
               <CardBack
-                size="xs"
-                className="group-hover:-translate-y-1.5 group-hover:border-amber-300 group-hover:ring-2 group-hover:ring-amber-400/50"
+                size="sm"
+                className="ring-2 ring-emerald-300 shadow-[0_0_24px_rgba(52,211,153,0.75)]"
               />
-              <span className="text-[10px] font-black text-emerald-200 group-hover:text-amber-300">
-                #{idx + 1}
-                {idx === 0 ? ' Đỉnh' : idx === deckSize - 1 ? ' Đáy' : ''}
-              </span>
-            </button>
-          ))}
+            </div>
+            <div className="w-1 h-14 -mt-3 rounded-full bg-gradient-to-b from-emerald-300 via-teal-200 to-transparent shadow-lg shadow-emerald-400/80" />
+          </div>
+
+          {/* Horizontal Row of Deck Card Slices — hovered card pops upward cleanly! */}
+          <div className="relative w-full h-24 flex items-center justify-between gap-1 sm:gap-1.5 px-1">
+            {Array.from({ length: visualSlices }).map((_, i) => {
+              const isSelectedSlice = i === activeSliceIdx;
+              const isNeighbor = Math.abs(i - activeSliceIdx) === 1;
+              const liftY = isSelectedSlice ? -16 : isNeighbor && isHoveringTrack ? -6 : 0;
+              return (
+                <div
+                  key={i}
+                  style={{
+                    transform: `translateY(${liftY}px)${isSelectedSlice ? ' scale(1.08)' : ''}`,
+                  }}
+                  className={[
+                    'flex-1 h-20 sm:h-24 rounded-[4px] card-back-pattern border transition-transform duration-100 ease-out shadow-[2px_3px_0_rgba(0,0,0,0.75)]',
+                    isSelectedSlice
+                      ? 'border-emerald-300 ring-2 ring-emerald-300 shadow-[0_0_18px_rgba(52,211,153,0.85)] z-10'
+                      : isNeighbor && isHoveringTrack
+                        ? 'border-amber-200/80 opacity-95'
+                        : 'border-amber-200/45 opacity-80',
+                  ].join(' ')}
+                />
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Clean axis hint line */}
+        <div className="flex items-center justify-between text-xs font-extrabold text-white/80 mt-1 px-1">
+          <span className="text-emerald-300">#1 • ĐỈNH SẤP BÀI</span>
+          <span className="text-white/65 font-semibold hidden sm:inline">
+            Di chuột lướt chọn lá muốn rút — bấm trực tiếp để bốc!
+          </span>
+          <span className="text-white/80">#{deckSize} • ĐÁY SẤP BÀI</span>
         </div>
       </div>
+
+      {/* Clean single confirm button synced with hovered card */}
+      <button
+        onClick={() => onPick(hoveredIdx)}
+        className="mt-6 pixel-btn bg-emerald-400 px-8 py-3 text-sm sm:text-base font-black text-emerald-950 cursor-pointer"
+      >
+        🎲 Bốc ngay {posText}
+      </button>
     </div>
   );
 }
