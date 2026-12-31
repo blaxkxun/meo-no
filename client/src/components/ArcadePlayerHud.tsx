@@ -61,6 +61,8 @@ interface ArcadePlayerHudProps {
   onSendEmoji: (emoji: string) => void;
   chatMessages: ChatMessage[];
   onSendChat: (text: string) => void;
+  /** Synchronous callback ref populated by HUD so clicking any opponent inserts @Name into chat */
+  chatTagRef: React.MutableRefObject<((playerName: string) => void) | null>;
   onClearSelection: () => void;
   onAttemptPlay: (overrideIds?: string[]) => void;
   onDrawCard: () => void;
@@ -71,6 +73,28 @@ function formatChatTime(ts: number): string {
   const hh = String(d.getHours()).padStart(2, '0');
   const mm = String(d.getMinutes()).padStart(2, '0');
   return `${hh}:${mm}`;
+}
+
+/** Safely highlights @mentions inside social chat bubbles without using innerHTML */
+function renderChatWithMentions(text: string, isMine: boolean) {
+  const parts = text.split(/(@[^\s@]+(?:\s+[^\s@]+)?)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith('@') && part.length > 1) {
+      return (
+        <span
+          key={i}
+          className={
+            isMine
+              ? 'font-black underline decoration-zinc-900/60'
+              : 'font-black text-amber-300'
+          }
+        >
+          {part}
+        </span>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
 }
 
 /** Crisp 10x9 Cartoon Pixel Cat Paw emblem */
@@ -158,14 +182,56 @@ export function ArcadePlayerHud({
   onSendEmoji,
   chatMessages,
   onSendChat,
+  chatTagRef,
   onClearSelection,
   onAttemptPlay,
   onDrawCard,
 }: ArcadePlayerHudProps) {
   const [chatInput, setChatInput] = useState('');
+  const chatInputValRef = useRef(chatInput);
+  chatInputValRef.current = chatInput;
   const [chatFocused, setChatFocused] = useState(false);
   const chatScrollRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Register synchronous @Name tagger so clicking an opponent while typing preserves caret position!
+  useEffect(() => {
+    chatTagRef.current = (playerName: string) => {
+      const input = chatInputRef.current;
+      if (!input) return;
+      const cur = chatInputValRef.current;
+      const isChatting = document.activeElement === input;
+
+      if (isChatting) {
+        const start = input.selectionStart ?? cur.length;
+        const end = input.selectionEnd ?? cur.length;
+        const before = cur.slice(0, start);
+        const after = cur.slice(end);
+        const lead = before.length > 0 && !/\s$/.test(before) ? ' ' : '';
+        const trail = after.length === 0 || !/^\s/.test(after) ? ' ' : '';
+        const insert = `${lead}@${playerName}${trail}`;
+        const nextVal = `${before}${insert}${after}`.slice(0, 140);
+        const nextPos = Math.min(nextVal.length, before.length + insert.length);
+        setChatInput(nextVal);
+        window.requestAnimationFrame(() => {
+          input.focus();
+          input.setSelectionRange(nextPos, nextPos);
+        });
+      } else {
+        const lead = cur.length > 0 && !/\s$/.test(cur) ? ' ' : '';
+        const nextVal = `${cur}${lead}@${playerName} `.slice(0, 140);
+        setChatInput(nextVal);
+        input.focus();
+        window.requestAnimationFrame(() => {
+          input.focus();
+          input.setSelectionRange(nextVal.length, nextVal.length);
+        });
+      }
+    };
+    return () => {
+      chatTagRef.current = null;
+    };
+  }, [chatTagRef]);
 
   // Smoothly auto-scroll chat terminal when new messages arrive
   useEffect(() => {
@@ -208,9 +274,71 @@ export function ArcadePlayerHud({
     chatInputRef.current?.blur();
   };
 
-  // Priority: hovered card (hand or discard) -> single selected card -> multi-card combo -> standby
-  const inspectedCard: CardInstance | null =
+  // Live inspector state + 1s linger & 400ms smooth fade-out when no longer hovering/selecting any card
+  type InspectPayload =
+    | { kind: 'card'; card: CardInstance; source: 'hand' | 'discard' | null }
+    | { kind: 'combo'; label: string; count: number; hint: string };
+
+  const liveInspectCard: CardInstance | null =
     hoveredCard ?? (selectedCards.length === 1 ? selectedCards[0] : null);
+  const liveHasCombo = !hoveredCard && selectedCards.length >= 2;
+
+  const [displayedInspect, setDisplayedInspect] = useState<InspectPayload | null>(null);
+  const [inspectFading, setInspectFading] = useState(false);
+
+  useEffect(() => {
+    if (liveInspectCard) {
+      setDisplayedInspect({
+        kind: 'card',
+        card: liveInspectCard,
+        source: hoveredCard ? hoveredSource : 'hand',
+      });
+      setInspectFading(false);
+      return;
+    }
+
+    if (liveHasCombo) {
+      setDisplayedInspect({
+        kind: 'combo',
+        label: selectionInfo.label,
+        count: selectedCards.length,
+        hint: selectionInfo.hint,
+      });
+      setInspectFading(false);
+      return;
+    }
+
+    // Nothing inspected anymore: hold visible for 2s, then fade out smoothly over 400ms
+    const holdTid = window.setTimeout(() => {
+      setInspectFading(true);
+    }, 2000);
+    const clearTid = window.setTimeout(() => {
+      setDisplayedInspect(null);
+      setInspectFading(false);
+    }, 2400);
+
+    return () => {
+      window.clearTimeout(holdTid);
+      window.clearTimeout(clearTid);
+    };
+  }, [
+    liveInspectCard?.id,
+    liveInspectCard?.type,
+    liveInspectCard?.copiedType,
+    liveInspectCard?.locked,
+    hoveredCard,
+    hoveredSource,
+    liveHasCombo,
+    selectedCards.length,
+    selectionInfo.label,
+    selectionInfo.hint,
+  ]);
+
+  const inspectedCard: CardInstance | null =
+    displayedInspect?.kind === 'card' ? displayedInspect.card : null;
+  const inspectedSource: 'hand' | 'discard' | null =
+    displayedInspect?.kind === 'card' ? displayedInspect.source : null;
+  const inspectedCombo = displayedInspect?.kind === 'combo' ? displayedInspect : null;
   const inspectedDef = inspectedCard ? getCardDef(inspectedCard.type) : null;
   const inspectedCopiedDef =
     inspectedCard?.copiedType && inspectedCard.type === 'COPIES'
@@ -417,19 +545,24 @@ export function ArcadePlayerHud({
             <div className="flex items-center gap-1.5 min-w-0">
               <PixelPawIcon color="#fbbf24" pad="#fda4af" className="w-3 h-3" />
               <span className="font-pixel text-[10px] uppercase tracking-wider text-amber-200 truncate">
-                {hoveredSource === 'discard'
+                {inspectedSource === 'discard'
                   ? 'SOI BÀI BỎ'
-                  : hoveredSource === 'hand'
+                  : inspectedSource === 'hand'
                     ? 'SOI LÁ BÀI'
                     : 'THÔNG TIN LÁ BÀI'}
               </span>
             </div>
           </div>
 
-          {/* Crisp Pixel-Art Card Showcase Tile (Fixed Height — Never Shifts!) */}
+          {/* Crisp Pixel-Art Card Showcase Tile (Fixed Height — Holds 1s then fades smoothly!) */}
           <div className="cat-pixel-well flex-1 min-h-0 overflow-hidden p-2.5 flex flex-col gap-2">
             {inspectedCard && inspectedDef ? (
-              <>
+              <div
+                className={[
+                  'flex flex-col gap-2 h-full min-h-0 transition-opacity duration-[400ms] ease-out',
+                  inspectFading ? 'opacity-0' : 'opacity-100',
+                ].join(' ')}
+              >
                 <div className="flex items-center gap-2.5 shrink-0 pb-2 border-b-2 border-dashed border-amber-300/20">
                   <div
                     style={{
@@ -490,25 +623,30 @@ export function ArcadePlayerHud({
                     {inspectedDef.description}
                   </p>
                 </div>
-              </>
-            ) : selectedCards.length >= 2 ? (
-              <div className="flex flex-col gap-2 h-full min-h-0">
+              </div>
+            ) : inspectedCombo ? (
+              <div
+                className={[
+                  'flex flex-col gap-2 h-full min-h-0 transition-opacity duration-[400ms] ease-out',
+                  inspectFading ? 'opacity-0' : 'opacity-100',
+                ].join(' ')}
+              >
                 <div className="flex items-center gap-2 pb-2 border-b-2 border-dashed border-amber-300/20 shrink-0">
                   <span className="flex h-9 w-9 items-center justify-center rounded-[4px] bg-amber-400/20 border-2 border-amber-300/60 shrink-0">
                     <Sparkles className="w-5 h-5 text-amber-300" />
                   </span>
                   <div className="min-w-0">
                     <div className="font-display text-[14px] text-amber-300 leading-tight">
-                      {selectionInfo.label}
+                      {inspectedCombo.label}
                     </div>
                     <div className="text-[10px] font-bold text-amber-200/75">
-                      Đang chọn {selectedCards.length} lá bài
+                      Đang chọn {inspectedCombo.count} lá bài
                     </div>
                   </div>
                 </div>
                 <div className="flex-1 min-h-0 overflow-y-auto arcade-scroll pr-1">
                   <p className="text-[11.5px] leading-[1.48] text-amber-100/95">
-                    {selectionInfo.hint}
+                    {inspectedCombo.hint}
                   </p>
                 </div>
               </div>
@@ -728,7 +866,7 @@ export function ArcadePlayerHud({
                           isSameGroup ? 'rounded-tr-md' : 'rounded-br-sm',
                         ].join(' ')}
                       >
-                        {msg.text}
+                        {renderChatWithMentions(msg.text, true)}
                       </div>
                     </div>
                   );
@@ -767,7 +905,7 @@ export function ArcadePlayerHud({
                           isSameGroup ? 'rounded-tl-md' : 'rounded-bl-sm',
                         ].join(' ')}
                       >
-                        {msg.text}
+                        {renderChatWithMentions(msg.text, false)}
                       </div>
                     </div>
                   </div>

@@ -141,7 +141,10 @@ function scheduleBotTurn(roomCode: string): void {
 
   if (!hasBotPending) return;
 
-  const delay = room.pendingAction ? 1100 : 1200;
+  const waitForReactionStart = room.pendingAction?.startsAt
+    ? Math.max(0, room.pendingAction.startsAt - Date.now())
+    : 0;
+  const delay = room.pendingAction ? waitForReactionStart + 1100 : 1200;
   const timer = setTimeout(() => {
     botTimers.delete(roomCode);
     const currentRoom = roomManager.getByRoomCode(roomCode);

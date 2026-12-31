@@ -41,7 +41,7 @@ export function PixelEmoji({ emoji, className = 'w-9 h-9' }: PixelEmojiProps) {
     case '😱':
       return (
         <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className={`pixel-art-crisp overflow-visible ${className}`}>
-          <g className="px-anim-vibrate">
+          <g className="px-anim-pulse-step">
             <rect x="4" y="2" width="8" height="4" fill="#38bdf8" />
             <rect x="3" y="3" width="10" height="3" fill="#38bdf8" />
             <rect x="3" y="6" width="10" height="7" fill="#fde047" />
@@ -95,7 +95,7 @@ export function PixelEmoji({ emoji, className = 'w-9 h-9' }: PixelEmojiProps) {
     case '😡':
       return (
         <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className={`pixel-art-crisp overflow-visible ${className}`}>
-          <g className="px-anim-vibrate">
+          <g className="px-anim-pulse-step">
             <rect x="4" y="3" width="8" height="11" fill="#dc2626" />
             <rect x="3" y="4" width="10" height="9" fill="#dc2626" />
             <rect x="2" y="5" width="12" height="7" fill="#ef4444" />

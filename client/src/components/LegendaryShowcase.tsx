@@ -297,6 +297,7 @@ export function LegendaryShowcase({
           key={alterBurst.id}
           className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
         >
+          <div className="absolute inset-0 bg-[#07030f]/62 backdrop-blur-[5px] animate-legendary-backdrop" />
           <div className="absolute w-72 h-72 rounded-full border-4 border-fuchsia-400/80 shadow-[0_0_60px_rgba(192,132,252,0.85)] animate-arcane-ring" />
           <div
             className="absolute w-52 h-52 rounded-full border-4 border-dashed border-pink-300/90 animate-arcane-ring"
@@ -325,6 +326,7 @@ export function LegendaryShowcase({
           key={copiesBurst.id}
           className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
         >
+          <div className="absolute inset-0 bg-[#040d14]/62 backdrop-blur-[5px] animate-legendary-backdrop" />
           <div className="absolute w-72 h-72 rounded-full border-4 border-cyan-300/85 shadow-[0_0_65px_rgba(34,211,238,0.85)] animate-mirror-ring" />
           <div
             className="absolute w-52 h-52 rotate-45 border-4 border-dashed border-white/90 shadow-[0_0_40px_rgba(255,255,255,0.65)] animate-mirror-ring"
@@ -358,6 +360,7 @@ export function LegendaryShowcase({
           key={bargainBurst.id}
           className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
         >
+          <div className="absolute inset-0 bg-[#0c0904]/62 backdrop-blur-[5px] animate-legendary-backdrop" />
           <div className="absolute w-72 h-72 rounded-full border-4 border-amber-300/90 shadow-[0_0_70px_rgba(250,204,21,0.9)] animate-bargain-ring" />
           <div
             className="absolute w-56 h-56 rotate-45 border-4 border-dashed border-slate-200/90 shadow-[0_0_45px_rgba(226,232,240,0.8)] animate-bargain-ring"
@@ -386,6 +389,14 @@ export function LegendaryShowcase({
           key={superCatBurst.id}
           className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
         >
+          <div
+            className={[
+              'absolute inset-0 bg-[#0e040a]/65 backdrop-blur-[5px]',
+              superCatBurst.mode === 'play'
+                ? 'animate-legendary-backdrop-long'
+                : 'animate-legendary-backdrop',
+            ].join(' ')}
+          />
           {superCatBurst.mode === 'play' ? (
             <div className="relative flex flex-col items-center animate-podium-long">
               <EmperorCatSprite />

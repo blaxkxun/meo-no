@@ -1,12 +1,74 @@
 @import "tailwindcss";
 
 @layer base {
+  :root {
+    /* 1. Default: High-Res 24x24 Cartoon Pixel Pointing Hand (Bàn tay trỏ), rotated -30° CCW, 29px (-10% size) */
+    --cursor-point: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cg transform='rotate(-30 12 12)'%3E%3Crect x='8' y='2' width='4' height='9' fill='%2309090b'/%3E%3Crect x='11' y='7' width='7' height='8' fill='%2309090b'/%3E%3Crect x='5' y='9' width='4' height='6' fill='%2309090b'/%3E%3Crect x='7' y='9' width='11' height='8' fill='%2309090b'/%3E%3Crect x='8' y='16' width='9' height='5' fill='%2309090b'/%3E%3Crect x='9' y='3' width='2' height='8' fill='%23ffffff'/%3E%3Crect x='10' y='3' width='1' height='7' fill='%23f8fafc'/%3E%3Crect x='6' y='10' width='2' height='4' fill='%23ffffff'/%3E%3Crect x='8' y='10' width='9' height='6' fill='%23ffffff'/%3E%3Crect x='12' y='8' width='2' height='3' fill='%23ffffff'/%3E%3Crect x='14' y='8' width='2' height='3' fill='%23f8fafc'/%3E%3Crect x='16' y='9' width='1' height='3' fill='%23e2e8f0'/%3E%3Crect x='11' y='9' width='1' height='3' fill='%2394a3b8'/%3E%3Crect x='13' y='9' width='1' height='3' fill='%2394a3b8'/%3E%3Crect x='15' y='10' width='1' height='3' fill='%2394a3b8'/%3E%3Crect x='8' y='14' width='9' height='2' fill='%23e2e8f0'/%3E%3Crect x='9' y='12' width='2' height='2' fill='%23f1f5f9'/%3E%3Crect x='9' y='17' width='7' height='3' fill='%23f59e0b'/%3E%3Crect x='9' y='17' width='7' height='1' fill='%23fef08a'/%3E%3Crect x='9' y='19' width='7' height='1' fill='%23b45309'/%3E%3Crect x='14' y='18' width='1' height='1' fill='%2309090b'/%3E%3C/g%3E%3C/svg%3E") 6 7, default;
+
+    /* 2. Hand Card Hover: High-Res 24x24 Cartoon Pixel Open Splayed Hand (Bàn tay xòe), rotated -30° CCW, 29px */
+    --cursor-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cg transform='rotate(-30 12 12)'%3E%3Crect x='7' y='4' width='3' height='7' fill='%2309090b'/%3E%3Crect x='10' y='3' width='3' height='8' fill='%2309090b'/%3E%3Crect x='13' y='4' width='3' height='7' fill='%2309090b'/%3E%3Crect x='16' y='6' width='3' height='7' fill='%2309090b'/%3E%3Crect x='4' y='9' width='4' height='6' fill='%2309090b'/%3E%3Crect x='6' y='9' width='12' height='8' fill='%2309090b'/%3E%3Crect x='8' y='16' width='8' height='5' fill='%2309090b'/%3E%3Crect x='8' y='5' width='1' height='6' fill='%23ffffff'/%3E%3Crect x='11' y='4' width='1' height='7' fill='%23ffffff'/%3E%3Crect x='14' y='5' width='1' height='6' fill='%23ffffff'/%3E%3Crect x='17' y='7' width='1' height='5' fill='%23f8fafc'/%3E%3Crect x='5' y='10' width='2' height='4' fill='%23ffffff'/%3E%3Crect x='7' y='10' width='10' height='6' fill='%23ffffff'/%3E%3Crect x='9' y='9' width='1' height='3' fill='%2394a3b8'/%3E%3Crect x='12' y='9' width='1' height='3' fill='%2394a3b8'/%3E%3Crect x='15' y='10' width='1' height='3' fill='%2394a3b8'/%3E%3Crect x='7' y='14' width='10' height='2' fill='%23e2e8f0'/%3E%3Crect x='10' y='12' width='4' height='1' fill='%23cbd5e1'/%3E%3Crect x='9' y='17' width='6' height='3' fill='%23f59e0b'/%3E%3Crect x='9' y='17' width='6' height='1' fill='%23fef08a'/%3E%3Crect x='9' y='19' width='6' height='1' fill='%23b45309'/%3E%3Crect x='13' y='18' width='1' height='1' fill='%2309090b'/%3E%3C/g%3E%3C/svg%3E") 14 13, grab;
+
+    /* 3. Drag: High-Res 24x24 Cartoon Pixel Closed Grabbing Fist (Bàn tay nắm), rotated -30° CCW, 29px */
+    --cursor-grab: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='29' height='29' viewBox='0 0 24 24' shape-rendering='crispEdges'%3E%3Cg transform='rotate(-30 12 12)'%3E%3Crect x='6' y='6' width='12' height='10' fill='%2309090b'/%3E%3Crect x='5' y='8' width='14' height='7' fill='%2309090b'/%3E%3Crect x='8' y='15' width='8' height='5' fill='%2309090b'/%3E%3Crect x='7' y='7' width='2' height='4' fill='%23ffffff'/%3E%3Crect x='10' y='7' width='2' height='4' fill='%23ffffff'/%3E%3Crect x='13' y='7' width='2' height='4' fill='%23ffffff'/%3E%3Crect x='16' y='8' width='2' height='3' fill='%23f8fafc'/%3E%3Crect x='9' y='7' width='1' height='5' fill='%2394a3b8'/%3E%3Crect x='12' y='7' width='1' height='5' fill='%2394a3b8'/%3E%3Crect x='15' y='8' width='1' height='4' fill='%2394a3b8'/%3E%3Crect x='6' y='11' width='12' height='4' fill='%23ffffff'/%3E%3Crect x='6' y='10' width='6' height='2' fill='%23e2e8f0'/%3E%3Crect x='7' y='13' width='10' height='2' fill='%23e2e8f0'/%3E%3Crect x='9' y='16' width='6' height='3' fill='%23f59e0b'/%3E%3Crect x='9' y='16' width='6' height='1' fill='%23fef08a'/%3E%3Crect x='9' y='18' width='6' height='1' fill='%23b45309'/%3E%3Crect x='13' y='17' width='1' height='1' fill='%2309090b'/%3E%3C/g%3E%3C/svg%3E") 14 14, grabbing;
+
+    /* 4. Target Selection: Crisp Pixel Arcade Crosshair Reticle (Con trỏ Target — unchanged!) */
+    --cursor-target: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 16 16' shape-rendering='crispEdges'%3E%3Crect x='6' y='0' width='4' height='5' fill='%2309090b'/%3E%3Crect x='6' y='11' width='4' height='5' fill='%2309090b'/%3E%3Crect x='0' y='6' width='5' height='4' fill='%2309090b'/%3E%3Crect x='11' y='6' width='5' height='4' fill='%2309090b'/%3E%3Crect x='4' y='2' width='8' height='2' fill='%2309090b'/%3E%3Crect x='4' y='12' width='8' height='2' fill='%2309090b'/%3E%3Crect x='2' y='4' width='2' height='8' fill='%2309090b'/%3E%3Crect x='12' y='4' width='2' height='8' fill='%2309090b'/%3E%3Crect x='7' y='1' width='2' height='4' fill='%23ef4444'/%3E%3Crect x='7' y='11' width='2' height='4' fill='%23ef4444'/%3E%3Crect x='1' y='7' width='4' height='2' fill='%23ef4444'/%3E%3Crect x='11' y='7' width='4' height='2' fill='%23ef4444'/%3E%3Crect x='5' y='3' width='6' height='1' fill='%23fef08a'/%3E%3Crect x='5' y='12' width='6' height='1' fill='%23fef08a'/%3E%3Crect x='3' y='5' width='1' height='6' fill='%23fef08a'/%3E%3Crect x='12' y='5' width='1' height='6' fill='%23fef08a'/%3E%3Crect x='6' y='6' width='4' height='4' fill='%2309090b'/%3E%3Crect x='7' y='7' width='2' height='2' fill='%23facc15'/%3E%3C/svg%3E") 16 16, crosshair;
+  }
+
   html,
   body,
   #root {
     min-height: 100%;
     font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+    cursor: var(--cursor-point);
   }
+}
+
+/* Global Custom Cursor State Rules:
+   - Pointing hand everywhere by default (including buttons & links)
+   - Open splayed hand ONLY when hovering cards in the player's hand (.meo-hand-card)
+   - Closed fist while dragging any card (body.meo-cursor-dragging)
+   - Target reticle when choosing/aiming at a target player (body.meo-cursor-target) */
+.cursor-default,
+.cursor-pointer,
+.cursor-grab,
+a,
+button:not(:disabled),
+[role='button']:not([aria-disabled='true']) {
+  cursor: var(--cursor-point) !important;
+}
+
+.meo-hand-card,
+.meo-hand-card * {
+  cursor: var(--cursor-open) !important;
+}
+
+.cursor-grabbing,
+.active\:cursor-grabbing:active {
+  cursor: var(--cursor-grab) !important;
+}
+
+input[type='text'],
+input[type='search'],
+textarea {
+  cursor: text !important;
+}
+
+/* Locked closed-fist cursor across the whole screen while dragging any card */
+body.meo-cursor-dragging,
+body.meo-cursor-dragging * {
+  cursor: var(--cursor-grab) !important;
+}
+
+/* Locked target crosshair cursor when picking a target player (or aiming a dragged card at an opponent) */
+body.meo-cursor-target,
+body.meo-cursor-target * {
+  cursor: var(--cursor-target) !important;
+}
+
+body.meo-cursor-target input[type='text'],
+body.meo-cursor-target textarea {
+  cursor: text !important;
 }
 
 /* Bold, friendly, crystal-clear Vietnamese display font */
@@ -135,17 +197,7 @@
   animation: arrowDash 0.7s linear infinite;
 }
 
-@keyframes shakeHard {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-6px); }
-  40% { transform: translateX(6px); }
-  60% { transform: translateX(-4px); }
-  80% { transform: translateX(4px); }
-}
-
-.animate-shake {
-  animation: shakeHard 0.36s ease-in-out;
-}
+/* Explosion-only quake preserved below; all non-explosion shake/vibrate animations removed */
 
 /* === ANIMATED VISUAL FOCUS BORDER FOR SELECTED CARDS (NO LIFT) === */
 @keyframes selectedBorderSpin {
@@ -279,11 +331,11 @@
 }
 
 .animate-arcane-burst {
-  animation: arcaneBurstFade 1.75s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation: arcaneBurstFade 2.45s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 
 .animate-arcane-ring {
-  animation: arcaneRingSpin 1.5s ease-out forwards;
+  animation: arcaneRingSpin 2.1s ease-out forwards;
 }
 
 /* === LEGENDARY PRISMATIC MIRROR EFFECT FOR COPIES (NHÂN BẢN) === */
@@ -382,15 +434,15 @@
 }
 
 .animate-mirror-ring {
-  animation: mirrorRingExpand 1.45s cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
+  animation: mirrorRingExpand 2.05s cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
 }
 
 .animate-mirror-split-l {
-  animation: mirrorSplitLeft 1.75s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation: mirrorSplitLeft 2.45s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 
 .animate-mirror-split-r {
-  animation: mirrorSplitRight 1.75s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation: mirrorSplitRight 2.45s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 
 /* === LEGENDARY IMPERIAL GOLD EFFECT FOR BARGAIN (TRẢ GIÁ) === */
@@ -451,7 +503,7 @@
 }
 
 .animate-bargain-ring {
-  animation: bargainRingExpand 1.5s cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
+  animation: bargainRingExpand 2.1s cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
 }
 
 /* === LEGENDARY ROYAL ROSE-GOLD EFFECT FOR SUPER_CAT (SIÊU MÈO THƯỜNG) === */
@@ -1387,42 +1439,78 @@
 }
 
 .animate-king-stage {
-  animation: kingCatWalkStage 2.85s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+  animation: kingCatWalkStage 3.55s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
 }
 .animate-king-leg-l {
-  animation: kingStepLeft 2.85s steps(3, end) forwards;
+  animation: kingStepLeft 3.55s steps(3, end) forwards;
 }
 .animate-king-leg-r {
-  animation: kingStepRight 2.85s steps(3, end) forwards;
+  animation: kingStepRight 3.55s steps(3, end) forwards;
 }
 .animate-king-scepter {
   transform-origin: 34px 28px;
-  animation: kingScepterTap 2.85s ease-in-out forwards;
+  animation: kingScepterTap 3.55s ease-in-out forwards;
 }
 .animate-king-ripple-1 {
-  animation: kingTapRipple1 2.85s ease-out forwards;
+  animation: kingTapRipple1 3.55s ease-out forwards;
 }
 .animate-king-ripple-2 {
-  animation: kingTapRipple2 2.85s ease-out forwards;
+  animation: kingTapRipple2 3.55s ease-out forwards;
 }
 .animate-king-mouth {
   transform-origin: 21px 21px;
-  animation: kingMeowMouth 2.85s steps(2, end) forwards;
+  animation: kingMeowMouth 3.55s steps(2, end) forwards;
 }
 .animate-king-waves {
-  animation: kingMeowWaves 2.85s ease-out forwards;
+  animation: kingMeowWaves 3.55s ease-out forwards;
 }
 .animate-king-aura {
-  animation: kingAuraExpand 2.85s cubic-bezier(0.16, 0.85, 0.3, 1) forwards;
+  animation: kingAuraExpand 3.55s cubic-bezier(0.16, 0.85, 0.3, 1) forwards;
 }
 
 @keyframes podiumFadeHold {
   0% { opacity: 0; transform: scale(0.82); }
   12% { opacity: 1; transform: scale(1); }
-  84% { opacity: 1; transform: scale(1); }
+  86% { opacity: 1; transform: scale(1); }
   100% { opacity: 0; transform: scale(1.06); }
 }
 
 .animate-podium-long {
-  animation: podiumFadeHold 2.85s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  animation: podiumFadeHold 3.55s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+}
+
+/* Smooth frosted backdrop dimming behind Legendary showcases for maximum readability */
+@keyframes legendaryBackdropFade {
+  0% { opacity: 0; }
+  12% { opacity: 1; }
+  86% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+.animate-legendary-backdrop {
+  animation: legendaryBackdropFade 2.45s ease-out forwards;
+}
+
+.animate-legendary-backdrop-long {
+  animation: legendaryBackdropFade 3.55s ease-out forwards;
+}
+
+/* Clean pop-in for the Red "Chưa tới lượt" Endgame Pixel Disintegration Box (zero horizontal shake) */
+@keyframes snapToastPop {
+  0% {
+    transform: translateY(18px) scale(0.76);
+    opacity: 0;
+  }
+  55% {
+    transform: translateY(12px) scale(1.04);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(12px) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-snap-toast-pop {
+  animation: snapToastPop 240ms cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }

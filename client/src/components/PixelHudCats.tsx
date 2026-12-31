@@ -84,10 +84,7 @@ export function PixelHudCats({ isMyTurn, isDanger, side }: PixelHudCatsProps) {
         <svg
           viewBox="0 0 20 18"
           shapeRendering="crispEdges"
-          className={[
-            'w-12 h-11 pixel-art-crisp drop-shadow-[0_2px_0_rgba(0,0,0,0.75)]',
-            isDanger ? 'px-anim-vibrate' : '',
-          ].join(' ')}
+          className="w-12 h-11 pixel-art-crisp drop-shadow-[0_2px_0_rgba(0,0,0,0.75)]"
         >
           <g className="px-cat-tail">
             <rect x="14" y="10" width="3" height="2" fill="#f59e0b" />

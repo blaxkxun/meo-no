@@ -45,6 +45,7 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
 
   useEffect(() => {
     if (!dragSessionKey) return;
+    document.body.classList.add('meo-cursor-dragging');
 
     const anchorX = initialStartX || pointerRef.current.x;
     const anchorY = initialStartY || pointerRef.current.y;
@@ -212,7 +213,10 @@ export const HeldCardOverlay = memo(function HeldCardOverlay({
     };
 
     rafId = window.requestAnimationFrame(step);
-    return () => window.cancelAnimationFrame(rafId);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      document.body.classList.remove('meo-cursor-dragging');
+    };
   }, [dragSessionKey, initialStartX, initialStartY, initialTetherY, pointerRef]);
 
   if (!held || held.cards.length === 0) return null;

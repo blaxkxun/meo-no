@@ -992,6 +992,21 @@ export class MeoNoRoom {
 
     const resolvedTarget = target ?? attackTarget;
 
+    // For Legendary cards, start the 5s reaction countdown ~300ms before the showcase animation ends:
+    // - SUPER_CAT (Emperor Cat 3-act animation = 3550ms) -> 3250ms delay
+    // - COPIES / BARGAIN / ALTER_FUTURE (showcase = 2450ms) -> 2150ms delay
+    const legendaryDelayMs =
+      card.type === 'SUPER_CAT'
+        ? 3250
+        : card.type === 'COPIES' ||
+            card.type === 'BARGAIN' ||
+            card.type === 'ALTER_FUTURE' ||
+            effectiveType === 'ALTER_FUTURE'
+          ? 2150
+          : 0;
+    const nowTs = Date.now();
+    const startsAt = nowTs + legendaryDelayMs;
+
     const pending: PendingAction = {
       id: uid('act'),
       actorId: actor.playerId,
@@ -1002,7 +1017,8 @@ export class MeoNoRoom {
       targetId: resolvedTarget?.playerId,
       targetName: resolvedTarget?.name,
       nopeCount: 0,
-      endsAt: Date.now() + this.settings.nopeWindowSeconds * 1000,
+      startsAt,
+      endsAt: startsAt + this.settings.nopeWindowSeconds * 1000,
       passedPlayerIds: [],
       attackTurns: attackTurnsPayload,
     };
@@ -1094,7 +1110,9 @@ export class MeoNoRoom {
     this.pendingAction.lastNopeById = player.playerId;
     this.pendingAction.lastNopeByName = player.name;
     this.pendingAction.passedPlayerIds = [];
-    this.pendingAction.endsAt = Date.now() + this.settings.nopeWindowSeconds * 1000;
+    const nopeNow = Date.now();
+    this.pendingAction.startsAt = nopeNow;
+    this.pendingAction.endsAt = nopeNow + this.settings.nopeWindowSeconds * 1000;
 
     const isNegated = this.pendingAction.nopeCount % 2 === 1;
     this.addLog(

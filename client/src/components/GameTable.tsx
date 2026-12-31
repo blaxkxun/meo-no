@@ -41,6 +41,11 @@ import { ArcadePlayerHud } from './ArcadePlayerHud';
 import { ArcadeDirectionTrack } from './ArcadeDirectionTrack';
 import { LegendaryShowcase } from './LegendaryShowcase';
 import {
+  SnapReturnOverlay,
+  type ReturningCardFlight,
+  type SnapDustToast,
+} from './SnapReturnOverlay';
+import {
   FlyingCardLayer,
   type ActiveEmojiBubble,
   type ActiveExplosion,
@@ -225,6 +230,7 @@ export function GameTable({
     Map<string, { x: number; vx: number; y: number; vy: number; rot: number; vrot: number }>
   >(new Map());
   const dragPointerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const chatTagRef = useRef<((playerName: string) => void) | null>(null);
   const suppressRootClickRef = useRef(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
@@ -233,6 +239,8 @@ export function GameTable({
     typeof window !== 'undefined' ? window.innerWidth : 1366
   );
   const [heldDrag, setHeldDrag] = useState<HeldCardState | null>(null);
+  const [returningFlights, setReturningFlights] = useState<ReturningCardFlight[]>([]);
+  const [snapToasts, setSnapToasts] = useState<SnapDustToast[]>([]);
   const [dragOverCenter, setDragOverCenter] = useState(false);
   const [dragOverOppId, setDragOverOppId] = useState<string | null>(null);
   const [choosingTarget, setChoosingTarget] = useState(false);
@@ -242,7 +250,12 @@ export function GameTable({
   const [showLog, setShowLog] = useState(false);
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
   const [nowMs, setNowMs] = useState(Date.now());
-  const [shakeScreen, setShakeScreen] = useState(false);
+  const serverClockOffsetRef = useRef(0);
+  useEffect(() => {
+    if (game.serverTime) {
+      serverClockOffsetRef.current = game.serverTime - Date.now();
+    }
+  }, [game.serverTime]);
   const [quakeHeavy, setQuakeHeavy] = useState(false);
   const [isShufflingDeck, setIsShufflingDeck] = useState(false);
   const [flights, setFlights] = useState<ActiveFlight[]>([]);
@@ -302,6 +315,15 @@ export function GameTable({
     const tid = window.setTimeout(() => setStarterBanner(null), 2100);
     return () => window.clearTimeout(tid);
   }, [starterBanner]);
+
+  // Sync custom Target Crosshair cursor whenever player is picking a target or dragging over a target seat
+  const isTargetCursorActive = Boolean(choosingTarget || dragOverOppId);
+  useEffect(() => {
+    document.body.classList.toggle('meo-cursor-target', isTargetCursorActive);
+    return () => {
+      document.body.classList.remove('meo-cursor-target');
+    };
+  }, [isTargetCursorActive]);
 
   // Clean up all independent card flash timers on unmount (e.g. when starting a new match)
   useEffect(() => {
@@ -365,7 +387,7 @@ export function GameTable({
       playSfx('alter_future');
       window.setTimeout(
         () => setAlterBurst((cur) => (cur?.id === burstId ? null : cur)),
-        1800
+        2500
       );
     }
 
@@ -379,7 +401,7 @@ export function GameTable({
       playSfx('bargain');
       window.setTimeout(
         () => setBargainBurst((cur) => (cur?.id === burstId ? null : cur)),
-        1900
+        2500
       );
     }
 
@@ -394,7 +416,7 @@ export function GameTable({
       playSfx('super_cat');
       window.setTimeout(
         () => setSuperCatBurst((cur) => (cur?.id === burstId ? null : cur)),
-        1900
+        2500
       );
     }
   }, [sortedHand]);
@@ -491,7 +513,7 @@ export function GameTable({
           });
           window.setTimeout(
             () => setCopiesBurst((cur) => (cur?.id === ev.id ? null : cur)),
-            1850
+            2500
           );
         } else if (types.includes('BARGAIN')) {
           setBargainBurst({
@@ -500,7 +522,7 @@ export function GameTable({
           });
           window.setTimeout(
             () => setBargainBurst((cur) => (cur?.id === ev.id ? null : cur)),
-            1900
+            2500
           );
         } else if (types.includes('SUPER_CAT')) {
           setSuperCatBurst({
@@ -510,7 +532,7 @@ export function GameTable({
           });
           window.setTimeout(
             () => setSuperCatBurst((cur) => (cur?.id === ev.id ? null : cur)),
-            2900
+            3600
           );
         } else if (types.includes('ALTER_FUTURE') || ev.copiedType === 'ALTER_FUTURE') {
           setAlterBurst({
@@ -519,7 +541,7 @@ export function GameTable({
           });
           window.setTimeout(
             () => setAlterBurst((cur) => (cur?.id === ev.id ? null : cur)),
-            1800
+            2500
           );
         }
 
@@ -672,17 +694,6 @@ export function GameTable({
             }, 680);
           }, delay);
         }
-
-        // Stronger impact shake when multiple attacks are stacked
-        window.setTimeout(() => {
-          if (swordCount >= 4) {
-            setQuakeHeavy(true);
-            window.setTimeout(() => setQuakeHeavy(false), 650);
-          } else {
-            setShakeScreen(true);
-            window.setTimeout(() => setShakeScreen(false), 280);
-          }
-        }, 320);
       } else if (ev.kind === 'EXPLOSION') {
         const pos = centerOf(actorEl, vw / 2, vh / 2);
         const expId = `${ev.id}_boom`;
@@ -756,29 +767,14 @@ export function GameTable({
       setChoosingTarget(false);
       setHoveredTargetId(null);
       setPendingCombo3Target(null);
-      if (!isMyBombDefuse) {
-        setHeldDrag(null);
-        setDragOverCenter(false);
-        setDragOverOppId(null);
-      }
+      setDragOverCenter(false);
+      setDragOverOppId(null);
     }
-  }, [isMyTurn, isBusy, isMyBombDefuse]);
-
-  // Brief shake flash if someone explodes
-  const latestLog = game.logs[game.logs.length - 1];
-  useEffect(() => {
-    if (latestLog?.text.includes('BÙM!!')) {
-      setShakeScreen(true);
-      const t = setTimeout(() => setShakeScreen(false), 550);
-      return () => clearTimeout(t);
-    }
-  }, [latestLog?.id, latestLog?.text]);
+  }, [isMyTurn, isBusy]);
 
   const triggerInvalidFeedback = (reason: string) => {
     playSfx('error');
     onLocalError(reason);
-    setShakeScreen(true);
-    window.setTimeout(() => setShakeScreen(false), 380);
   };
 
   /**
@@ -1235,26 +1231,29 @@ export function GameTable({
     return [draggedId];
   };
 
-  // Refs to always access latest handlers inside global window pointer listeners
+  // Refs to always access latest handlers & turn flags inside global window pointer listeners
   const latestAttemptPlayRef = useRef(attemptPlay);
   latestAttemptPlayRef.current = attemptPlay;
   const latestToggleCardRef = useRef(handleToggleCard);
   latestToggleCardRef.current = handleToggleCard;
   const latestOpponentsRef = useRef(opponents);
   latestOpponentsRef.current = opponents;
+  const latestTurnStateRef = useRef({ isMyTurn, isBusy, isMyBombDefuse });
+  latestTurnStateRef.current = { isMyTurn, isBusy, isMyBombDefuse };
 
   /**
    * Custom Pointer-Event Physics Drag Handler:
    * - Short click (<7px & <160ms) toggles selection / reacts immediately.
-   * - Holding (>=160ms) or moving (>=7px) lifts the card(s) with 60fps pendulum swing physics!
-   * - Dropping onto an opponent seat or anywhere inside the generous oval play mat plays immediately.
+   * - Holding (>=160ms) or moving (>=7px) lifts the card(s) with 60fps rubber-band + 3D drag physics!
+   * - Works even when NOT my turn: card(s) elastically rubber-band snap back to hand, stay selected,
+   *   and spawn the red "Chưa tới lượt" box that pixel-disintegrates (Endgame style) at the drop point!
    */
   const handleCardPointerDown = (e: React.PointerEvent, card: CardInstance) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
 
-    const canGrab =
-      (isMyTurn && !isBusy) || (isMyBombDefuse && card.type === 'DEFUSE' && !card.locked);
+    // Allow grabbing & dragging ANY unlocked card while alive — even when it is NOT your turn!
+    const canGrab = Boolean(me?.alive) && !card.locked;
 
     const startX = e.clientX;
     const startY = e.clientY;
@@ -1270,20 +1269,34 @@ export function GameTable({
     let startedDrag = false;
     let finished = false;
     let holdTimer: number | null = null;
+    let dragCardHomeX = startX;
+    let dragCardHomeY = startY;
+    let dragTetherReleaseY = Math.max(120, startY - 120);
 
     const hitTestPoint = (x: number, y: number): { opp: PublicPlayer | null; inCenter: boolean } => {
       const root = tableRef.current;
       if (!root) return { opp: null, inCenter: false };
 
-      // 1. Check living opponent seats first (priority over center table mat)
+      // 1. Check living opponent seats with GENEROUS expanded target hit-zone (±36px X, ±30px Y)
+      let bestOpp: PublicPlayer | null = null;
+      let bestDist = Infinity;
       for (const opp of latestOpponentsRef.current) {
         if (!opp.alive) continue;
         const el = root.querySelector<HTMLElement>(`[data-player-anchor="${opp.playerId}"]`);
         if (!el) continue;
         const r = el.getBoundingClientRect();
-        if (x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 8 && y <= r.bottom + 8) {
-          return { opp, inCenter: false };
+        if (x >= r.left - 36 && x <= r.right + 36 && y >= r.top - 30 && y <= r.bottom + 30) {
+          const cx = (r.left + r.right) / 2;
+          const cy = (r.top + r.bottom) / 2;
+          const d = Math.hypot(x - cx, y - cy);
+          if (d < bestDist) {
+            bestDist = d;
+            bestOpp = opp;
+          }
         }
+      }
+      if (bestOpp) {
+        return { opp: bestOpp, inCenter: false };
       }
 
       // 2. Check generous oval felt play mat
@@ -1309,21 +1322,29 @@ export function GameTable({
       const vRect = visualEl?.getBoundingClientRect();
       const cardCenterX = vRect ? vRect.left + vRect.width / 2 : startX;
       const cardCenterY = vRect ? vRect.top + vRect.height / 2 : startY;
+      dragCardHomeX = cardCenterX;
+      dragCardHomeY = cardCenterY;
 
       // Measure bottom rim of tabletop play-mat -> tether snaps free once pointer crosses onto table!
       const matEl = tableRef.current?.querySelector<HTMLElement>('[data-table-zone="play-mat"]');
       const matRect = matEl?.getBoundingClientRect();
       const tetherReleaseY = matRect ? matRect.bottom + 12 : Math.max(120, cardCenterY - 120);
+      dragTetherReleaseY = tetherReleaseY;
+
+      const { isMyTurn: myTurnNow, isBusy: busyNow, isMyBombDefuse: defuseNow } =
+        latestTurnStateRef.current;
+      const canPlayNow =
+        (myTurnNow && !busyNow) || (defuseNow && ids.length === 1 && card.type === 'DEFUSE' && !card.locked);
 
       const hit = hitTestPoint(dragPointerRef.current.x, dragPointerRef.current.y);
-      setDragOverOppId(hit.opp?.playerId ?? null);
-      setDragOverCenter(hit.inCenter);
+      setDragOverOppId(canPlayNow ? (hit.opp?.playerId ?? null) : null);
+      setDragOverCenter(canPlayNow ? hit.inCenter : false);
       setHeldDrag({
         cards: draggedCards,
         ids,
         startX: cardCenterX,
         startY: cardCenterY,
-        isOverValidZone: Boolean(hit.opp || hit.inCenter),
+        isOverValidZone: canPlayNow && Boolean(hit.opp || hit.inCenter),
         tetherReleaseY,
       });
     };
@@ -1349,10 +1370,15 @@ export function GameTable({
         return;
       }
 
+      const { isMyTurn: myTurnNow, isBusy: busyNow, isMyBombDefuse: defuseNow } =
+        latestTurnStateRef.current;
+      const canPlayNow =
+        (myTurnNow && !busyNow) || (defuseNow && ids.length === 1 && card.type === 'DEFUSE' && !card.locked);
+
       const hit = hitTestPoint(ev.clientX, ev.clientY);
-      setDragOverOppId(hit.opp?.playerId ?? null);
-      setDragOverCenter(hit.inCenter);
-      const overValid = Boolean(hit.opp || hit.inCenter);
+      setDragOverOppId(canPlayNow ? (hit.opp?.playerId ?? null) : null);
+      setDragOverCenter(canPlayNow ? hit.inCenter : false);
+      const overValid = canPlayNow && Boolean(hit.opp || hit.inCenter);
       setHeldDrag((prev) =>
         prev && prev.isOverValidZone !== overValid ? { ...prev, isOverValidZone: overValid } : prev
       );
@@ -1388,6 +1414,64 @@ export function GameTable({
       setHeldDrag(null);
       setDragOverCenter(false);
       setDragOverOppId(null);
+
+      const { isMyTurn: myTurnNow, isBusy: busyNow, isMyBombDefuse: defuseNow } =
+        latestTurnStateRef.current;
+      const canPlayNow =
+        (myTurnNow && !busyNow) || (defuseNow && ids.length === 1 && card.type === 'DEFUSE' && !card.locked);
+
+      if (!canPlayNow) {
+        // Out-of-turn (or busy) drag: KEEP card(s) selected & rubber-band fly back to hand!
+        setSelectedIds(ids);
+
+        const cardIdx = sortedHand.findIndex((c) => c.id === card.id);
+        const slotEl = cardIdx >= 0 ? cardSlotRefs.current[cardIdx] : null;
+        const sRect = slotEl?.getBoundingClientRect();
+        const homeX = sRect ? sRect.left + sRect.width / 2 : dragCardHomeX;
+        const homeY = sRect ? sRect.top + sRect.height / 2 - 45 : dragCardHomeY;
+
+        const retId = `ret_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        setReturningFlights((prev) => [
+          ...prev,
+          {
+            id: retId,
+            cards: draggedCards,
+            ids,
+            fromX: ev.clientX,
+            fromY: ev.clientY,
+            toX: homeX,
+            toY: homeY,
+          },
+        ]);
+        window.setTimeout(() => {
+          setReturningFlights((prev) => prev.filter((f) => f.id !== retId));
+        }, 395);
+
+        // If dropped outside the hand area, spawn red "Chưa tới lượt" Endgame pixel-disintegration box at drop point!
+        const draggedOutsideHand =
+          hit.inCenter ||
+          Boolean(hit.opp) ||
+          ev.clientY <= dragTetherReleaseY + 48 ||
+          Math.hypot(ev.clientX - startX, ev.clientY - startY) >= 54;
+
+        if (draggedOutsideHand) {
+          playSfx('error');
+          const toastId = `snap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          setSnapToasts((prev) => [
+            ...prev.slice(-3),
+            {
+              id: toastId,
+              x: ev.clientX,
+              y: ev.clientY,
+              text: !myTurnNow ? 'Chưa tới lượt' : 'Đang chờ xử lý',
+            },
+          ]);
+          window.setTimeout(() => {
+            setSnapToasts((prev) => prev.filter((t) => t.id !== toastId));
+          }, 1560);
+        }
+        return;
+      }
 
       if (hit.opp) {
         latestAttemptPlayRef.current(ids, hit.opp);
@@ -1434,24 +1518,33 @@ export function GameTable({
       : 0;
   const isTurnUrgent = turnRemainingSec !== null && turnRemainingSec <= 5;
 
-  // Nope & Counter 5-second reaction calculations
+  // Nope & Counter 5-second reaction calculations (delayed until ~300ms before Legendary showcase ends!)
+  const estimatedServerNow = nowMs + serverClockOffsetRef.current;
+  const isReactionWindowOpen = Boolean(
+    game.pendingAction && estimatedServerNow >= (game.pendingAction.startsAt ?? 0)
+  );
   const myUnlockedNopeCount = sortedHand.filter((c) => c.type === 'NOPE' && !c.locked).length;
   const myUnlockedCounterCount = sortedHand.filter((c) => c.type === 'COUNTER' && !c.locked).length;
   const canINope = Boolean(
-    game.pendingAction &&
+    isReactionWindowOpen &&
+      game.pendingAction &&
       me?.alive &&
       myUnlockedNopeCount > 0 &&
       canPlayerPlayNope(game.pendingAction, game.myPlayerId)
   );
   const canICounter = Boolean(
-    game.pendingAction &&
+    isReactionWindowOpen &&
+      game.pendingAction &&
       me?.alive &&
       myUnlockedCounterCount > 0 &&
       canPlayerPlayCounter(game.pendingAction, game.myPlayerId)
   );
-  const nopeRemainingMs = game.pendingAction ? Math.max(0, game.pendingAction.endsAt - nowMs) : 0;
+  const nopeTotalMs = game.settings.nopeWindowSeconds * 1000;
+  const nopeRemainingMs = game.pendingAction
+    ? Math.min(nopeTotalMs, Math.max(0, game.pendingAction.endsAt - estimatedServerNow))
+    : 0;
   const nopeProgress = game.pendingAction
-    ? Math.min(100, (nopeRemainingMs / (game.settings.nopeWindowSeconds * 1000)) * 100)
+    ? Math.min(100, (nopeRemainingMs / nopeTotalMs) * 100)
     : 0;
 
   // Messy-yet-neat visible discard stack
@@ -1731,7 +1824,7 @@ export function GameTable({
       }}
       className={[
         'relative h-screen w-full table-felt flex flex-col justify-between overflow-hidden select-none',
-        quakeHeavy ? 'animate-quake-heavy' : shakeScreen ? 'animate-shake' : '',
+        quakeHeavy ? 'animate-quake-heavy' : '',
       ].join(' ')}
     >
       {/* Frameless Legendary Showcases with Curved Circular Podium Pixel Text & Animated Emperor Cat */}
@@ -1744,6 +1837,9 @@ export function GameTable({
 
       {/* Live 60fps Physics Held Card Overlay */}
       <HeldCardOverlay held={heldDrag} pointerRef={dragPointerRef} />
+
+      {/* Rubber-Band Snap-Back Returning Cards & Avengers Endgame "Chưa tới lượt" Pixel Dust Toast */}
+      <SnapReturnOverlay returns={returningFlights} snapToasts={snapToasts} />
 
       {/* Flying Card, Touchdown Dust/Fire/Lightning, Sword Strike, Epic Explosion & Emoji Bubble Overlay */}
       <FlyingCardLayer
@@ -1836,12 +1932,17 @@ export function GameTable({
       </header>
 
       {/* === MAIN ROUND-TABLE ARENA (Players Seated Around the Table) === */}
-      <main className="relative z-10 flex-1 min-h-0 flex items-center justify-center px-3 pt-[124px] pb-3">
+      <main
+        className={[
+          'relative flex-1 min-h-0 flex items-center justify-center px-3 pt-[112px] pb-12',
+          isReactionWindowOpen ? 'z-[38]' : 'z-10',
+        ].join(' ')}
+      >
         {/* Oval Pixel Wooden-Rim Felt Table Mat — Positioned cleanly below top-row seats with zero overlap */}
         <div
           data-table-zone="play-mat"
           className={[
-            'relative w-[86%] max-w-[680px] h-full min-h-[248px] max-h-[320px] rounded-[96px] sm:rounded-[132px] pixel-table-mat flex items-center justify-center transition-all duration-150',
+            'relative w-[86%] max-w-[680px] h-full min-h-[240px] max-h-[304px] rounded-[96px] sm:rounded-[132px] pixel-table-mat flex items-center justify-center transition-all duration-150',
             dragOverCenter
               ? 'ring-4 ring-amber-300 shadow-[0_0_45px_rgba(250,204,21,0.45)]'
               : heldDrag && (isMyTurn || isMyBombDefuse)
@@ -2052,6 +2153,137 @@ export function GameTable({
               </button>
             </div>
           )}
+
+          {/* === CARTOON PIXEL-CAT HUD 5-SECOND REACTION BAR (Flush RIGHT BELOW tabletop bottom rim — ZERO overlap!) === */}
+          {isReactionWindowOpen && game.pendingAction && (
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="absolute top-full mt-2.5 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-[540px] cat-pixel-popover px-3 pt-2 pb-2.5"
+            >
+              {/* Twin Cute Pixel Cat Ears matching the main HUD consoles */}
+              <svg
+                viewBox="0 0 14 10"
+                shapeRendering="crispEdges"
+                className="pointer-events-none absolute -top-[12px] left-5 w-5 h-3.5 pixel-art-crisp"
+              >
+                <rect x="5" y="0" width="4" height="2" fill="#09090b" />
+                <rect x="3" y="2" width="8" height="2" fill="#09090b" />
+                <rect x="1" y="4" width="12" height="3" fill="#09090b" />
+                <rect x="0" y="7" width="14" height="3" fill="#09090b" />
+                <rect x="5" y="2" width="4" height="2" fill="#fde68a" />
+                <rect x="3" y="4" width="8" height="3" fill="#f59e0b" />
+                <rect x="2" y="7" width="10" height="3" fill="#f59e0b" />
+                <rect x="5" y="5" width="4" height="2" fill="#fda4af" />
+                <rect x="4" y="7" width="6" height="2" fill="#fda4af" />
+              </svg>
+              <svg
+                viewBox="0 0 14 10"
+                shapeRendering="crispEdges"
+                className="pointer-events-none absolute -top-[12px] right-5 w-5 h-3.5 pixel-art-crisp"
+              >
+                <rect x="5" y="0" width="4" height="2" fill="#09090b" />
+                <rect x="3" y="2" width="8" height="2" fill="#09090b" />
+                <rect x="1" y="4" width="12" height="3" fill="#09090b" />
+                <rect x="0" y="7" width="14" height="3" fill="#09090b" />
+                <rect x="5" y="2" width="4" height="2" fill="#fde68a" />
+                <rect x="3" y="4" width="8" height="3" fill="#f59e0b" />
+                <rect x="2" y="7" width="10" height="3" fill="#f59e0b" />
+                <rect x="5" y="5" width="4" height="2" fill="#fda4af" />
+                <rect x="4" y="7" width="6" height="2" fill="#fda4af" />
+              </svg>
+
+              {/* Inner Pixel Well matching HUD card inspector & chat */}
+              <div className="cat-pixel-well px-2.5 py-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span
+                      className={[
+                        'inline-flex items-center gap-1 rounded-[3px] px-1.5 py-0.5 text-[9.5px] font-pixel uppercase border border-black shadow-sm',
+                        game.pendingAction.nopeCount % 2 === 1
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-amber-400 text-zinc-950',
+                      ].join(' ')}
+                    >
+                      <svg
+                        viewBox="0 0 10 9"
+                        shapeRendering="crispEdges"
+                        className="w-2.5 h-2.5 pixel-art-crisp shrink-0"
+                      >
+                        <rect x="1" y="2" width="2" height="2" fill="currentColor" />
+                        <rect x="3" y="0" width="2" height="2" fill="currentColor" />
+                        <rect x="5" y="0" width="2" height="2" fill="currentColor" />
+                        <rect x="7" y="2" width="2" height="2" fill="currentColor" />
+                        <rect x="2" y="4" width="6" height="4" fill="currentColor" />
+                        <rect x="3" y="8" width="4" height="1" fill="currentColor" />
+                      </svg>
+                      {game.pendingAction.nopeCount % 2 === 1 ? 'BỊ CHẶN!' : 'CHỜ PHẢN ỨNG'}
+                    </span>
+                    <span className="text-xs sm:text-[13px] font-extrabold text-amber-50 truncate">
+                      {game.pendingAction.actorName} đánh{' '}
+                      <span className="text-amber-300">
+                        [
+                        {game.pendingAction.kind === 'COMBO_5'
+                          ? 'Combo 5 Lá Mèo'
+                          : getCardDef(game.pendingAction.effectiveType).name}
+                        ]
+                      </span>
+                      {game.pendingAction.targetName && (
+                        <span> → {game.pendingAction.targetName}</span>
+                      )}
+                    </span>
+                  </div>
+                  {game.pendingAction.nopeCount > 0 && (
+                    <div className="text-[10.5px] font-bold text-cyan-300 mt-0.5">
+                      Chuỗi ĐÉO!: {game.pendingAction.nopeCount} lần (cuối:{' '}
+                      {game.pendingAction.lastNopeByName})
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="rounded-[3px] bg-[#251934] border border-amber-400/50 px-1.5 py-0.5 font-pixel text-xs text-amber-300 tabular-nums">
+                    {(nopeRemainingMs / 1000).toFixed(1)}s
+                  </span>
+
+                  {(canICounter || canINope) && (
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {canICounter && (
+                        <button
+                          onClick={onCounter}
+                          className="cat-pixel-btn bg-orange-500 px-3 py-1.5 text-xs font-black text-white animate-pulse cursor-pointer"
+                        >
+                          🛡️ PHẢN ĐÒN! ({myUnlockedCounterCount})
+                        </button>
+                      )}
+                      {canINope && (
+                        <button
+                          onClick={onNope}
+                          className="cat-pixel-btn bg-blue-600 px-3 py-1.5 text-xs font-black text-white animate-pulse cursor-pointer"
+                        >
+                          {game.pendingAction.nopeCount % 2 === 1
+                            ? `PHẢN CHẶN! (${myUnlockedNopeCount})`
+                            : `ĐÉO! (${myUnlockedNopeCount})`}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Stepped Pixel Countdown Bar matching Player HUD timer bar */}
+              <div className="mt-2 h-2.5 w-full bg-[#170f24] border-2 border-black p-[1px] overflow-hidden">
+                <div
+                  className={[
+                    'h-full transition-all duration-75',
+                    game.pendingAction.nopeCount % 2 === 1
+                      ? 'bg-blue-500'
+                      : 'bg-gradient-to-r from-amber-500 via-yellow-300 to-emerald-400',
+                  ].join(' ')}
+                  style={{ width: `${nopeProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
         </div>
 
         {/* === SEATED OPPONENTS AROUND THE TABLE === */}
@@ -2078,10 +2310,16 @@ export function GameTable({
             <div
               key={opp.playerId}
               data-player-anchor={opp.playerId}
+              onMouseDown={(e) => {
+                // Keep blinking caret inside chat input when clicking an opponent to insert @Name!
+                if (!canTarget) e.preventDefault();
+              }}
               onClick={(e) => {
+                e.stopPropagation();
                 if (canTarget) {
-                  e.stopPropagation();
                   handleSelectTarget(opp);
+                } else {
+                  chatTagRef.current?.(opp.name);
                 }
               }}
               onMouseEnter={() => {
@@ -2096,11 +2334,29 @@ export function GameTable({
                   onHoverTarget(null);
                 }
               }}
+              title={
+                canTarget
+                  ? `Chọn ${opp.name} làm mục tiêu`
+                  : `Bấm để tag @${opp.name} vào khung chat`
+              }
               className={[
-                'absolute z-20 flex flex-col items-center gap-1.5 transition-all duration-150',
+                'absolute flex flex-col items-center gap-1.5 transition-all duration-150',
+                canTarget ? 'z-30' : 'z-20',
                 posClass,
               ].join(' ')}
             >
+              {/* Expanded generous hit-zone halo when choosing target (+32px X, +24px Y) for effortless targeting */}
+              {canTarget && (
+                <div
+                  aria-hidden
+                  className={[
+                    'absolute -inset-x-8 -inset-y-6 rounded-3xl border-2 border-dashed transition-all duration-150',
+                    hoveredTargetId === opp.playerId
+                      ? 'border-amber-300 bg-amber-400/18 shadow-[0_0_28px_rgba(250,204,21,0.35)]'
+                      : 'border-amber-300/45 bg-amber-400/5 hover:border-amber-300 hover:bg-amber-400/15',
+                  ].join(' ')}
+                />
+              )}
               {/* Upgraded High-Clarity Opponent Seat Frame — dedicated arrow anchor */}
               <div
                 data-arrow-anchor={opp.playerId}
@@ -2261,7 +2517,7 @@ export function GameTable({
                 {isOppBombDefuse && game.interaction?.type === 'BOMB_DEFUSE' && (
                   <div
                     className={[
-                      'pointer-events-none absolute z-40 animate-shake',
+                      'pointer-events-none absolute z-40',
                       bombPosClass,
                     ].join(' ')}
                   >
@@ -2351,7 +2607,7 @@ export function GameTable({
         {/* === MY FACE-UP BOMB ALERT & 5S DEFUSE BUTTON (above my seat/hand) === */}
         {isMyBombDefuse && game.interaction?.type === 'BOMB_DEFUSE' && (
           <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center gap-4 pixel-panel bg-gradient-to-r from-[#3a0a0a]/95 via-[#240606]/95 to-[#3a0a0a]/95 px-5 py-3 border-2 border-orange-400 shadow-[0_0_35px_rgba(239,68,68,0.65)]">
-            <div className="animate-shake shrink-0">
+            <div className="shrink-0">
               <PlayingCard
                 type="EXPLODING_KITTEN"
                 size="sm"
@@ -2385,82 +2641,6 @@ export function GameTable({
               <div className="text-[11px] font-semibold text-orange-200/80">
                 Hoặc bấm / kéo lá Gỡ Bom dưới tay (hết 5s sẽ tự đánh).
               </div>
-            </div>
-          </div>
-        )}
-
-        {/* === NOPE 5-SECOND REACTION OVERLAY === */}
-        {game.pendingAction && (
-          <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-40 w-[94%] max-w-xl pixel-panel bg-[#17122b]/95 px-4 py-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span
-                    className={[
-                      'px-2 py-0.5 text-[10px] font-pixel uppercase border border-black',
-                      game.pendingAction.nopeCount % 2 === 1
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-emerald-500 text-black',
-                    ].join(' ')}
-                  >
-                    {game.pendingAction.nopeCount % 2 === 1 ? 'BỊ CHẶN!' : 'CHỜ PHẢN ỨNG'}
-                  </span>
-                  <span className="text-xs sm:text-sm font-extrabold text-amber-50 truncate">
-                    {game.pendingAction.actorName} đánh{' '}
-                    <span className="text-amber-300">
-                      [
-                      {game.pendingAction.kind === 'COMBO_5'
-                        ? 'Combo 5 Lá Mèo'
-                        : getCardDef(game.pendingAction.effectiveType).name}
-                      ]
-                    </span>
-                    {game.pendingAction.targetName && (
-                      <span> → {game.pendingAction.targetName}</span>
-                    )}
-                  </span>
-                </div>
-                {game.pendingAction.nopeCount > 0 && (
-                  <div className="text-[11px] font-bold text-blue-300 mt-0.5">
-                    Chuỗi ĐÉO!: {game.pendingAction.nopeCount} lần (cuối: {game.pendingAction.lastNopeByName})
-                  </div>
-                )}
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <span className="font-display text-base text-amber-300 w-11 text-right">
-                  {(nopeRemainingMs / 1000).toFixed(1)}s
-                </span>
-
-                {(canICounter || canINope) && (
-                  <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-1.5 flex-wrap">
-                    {canICounter && (
-                      <button
-                        onClick={onCounter}
-                        className="pixel-btn bg-orange-500 px-3.5 py-1.5 text-xs font-extrabold text-white animate-pulse cursor-pointer"
-                      >
-                        🛡️ PHẢN ĐÒN! ({myUnlockedCounterCount})
-                      </button>
-                    )}
-                    {canINope && (
-                      <button
-                        onClick={onNope}
-                        className="pixel-btn bg-blue-600 px-3.5 py-1.5 text-xs font-extrabold text-white animate-pulse cursor-pointer"
-                      >
-                        {game.pendingAction.nopeCount % 2 === 1
-                          ? `PHẢN CHẶN! (${myUnlockedNopeCount})`
-                          : `ĐÉO! (${myUnlockedNopeCount})`}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="mt-2 h-2 w-full bg-black/70 border border-black overflow-hidden">
-              <div
-                className="h-full bg-gradient-to-r from-blue-500 via-amber-400 to-emerald-400 transition-all duration-75"
-                style={{ width: `${nopeProgress}%` }}
-              />
             </div>
           </div>
         )}
@@ -2543,6 +2723,7 @@ export function GameTable({
         onSendEmoji={onSendEmoji}
         chatMessages={chatMessages}
         onSendChat={onSendChat}
+        chatTagRef={chatTagRef}
         onClearSelection={() => setSelectedIds([])}
         onAttemptPlay={attemptPlay}
         onDrawCard={onDrawCard}
@@ -2580,6 +2761,8 @@ export function GameTable({
                 const isSelected = selectedIds.includes(card.id);
                 const isHovered = !heldDrag && hoveredCardId === card.id;
                 const isBeingHeld = Boolean(heldDrag?.ids.includes(card.id));
+                const isReturning = returningFlights.some((f) => f.ids.includes(card.id));
+                const isHiddenInSlot = isBeingHeld || isReturning;
 
                 // Keep natural fan overlap while elevating the actively hovered card so it is 100% unobstructed
                 const zIndex = isHovered ? 45 : 10 + i;
@@ -2596,7 +2779,7 @@ export function GameTable({
                     }}
                     className={[
                       'relative shrink-0 touch-none transition-opacity duration-100',
-                      isBeingHeld ? 'opacity-0 pointer-events-none' : 'opacity-100',
+                      isHiddenInSlot ? 'opacity-0 pointer-events-none' : 'opacity-100',
                     ].join(' ')}
                   >
                     <div
@@ -2609,12 +2792,12 @@ export function GameTable({
                         transformOrigin: 'bottom center',
                       }}
                       className={[
-                        'relative will-change-transform',
+                        'relative will-change-transform meo-hand-card',
                         isSelected ? '-m-[3px]' : '',
                         card.id in newCardIds ? 'animate-new-card-3x' : '',
                       ].join(' ')}
                     >
-                      {isSelected && !isBeingHeld && (
+                      {isSelected && !isHiddenInSlot && (
                         <div className="absolute -top-3.5 left-1 z-40 rounded bg-amber-400 text-black font-extrabold text-[10px] px-1.5 py-0.5 border border-black shadow">
                           #{selectedIds.indexOf(card.id) + 1}
                         </div>
@@ -2622,12 +2805,12 @@ export function GameTable({
                       <PlayingCard
                         type={card.type}
                         size="md"
-                        selected={isSelected && !isBeingHeld}
+                        selected={isSelected && !isHiddenInSlot}
                         highlighted={isHovered}
                         locked={card.locked}
                         verticalSpine
                         className={
-                          (isMyTurn && !isBusy) || (isMyBombDefuse && card.type === 'DEFUSE' && !card.locked)
+                          Boolean(me?.alive) && !card.locked
                             ? 'cursor-grab active:cursor-grabbing'
                             : 'cursor-pointer'
                         }

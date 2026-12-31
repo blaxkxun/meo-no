@@ -57,6 +57,8 @@ export interface PendingAction {
   nopeCount: number;
   lastNopeByName?: string;
   lastNopeById?: string;
+  /** Server timestamp (ms) when the Nope/Counter reaction window actually starts counting (delayed for Legendary animations). */
+  startsAt?: number;
   /** Server timestamp (ms) when the Nope/Counter window closes and action resolves. */
   endsAt: number;
   /** Player IDs who passed on Nope/Counter */
