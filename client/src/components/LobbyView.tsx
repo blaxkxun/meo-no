@@ -551,7 +551,7 @@ export function LobbyView({
                         Bộ mở rộng ({EXPANSION_CARD_TYPES.length} loại)
                       </div>
                       <div className="text-[10px] text-amber-200/65">
-                        Trả Giá, Siêu Mèo, Phản Đòn, Nhân Bản...
+                        Trả Giá, Vua mèo, Phản Đòn, Copy...
                       </div>
                     </div>
                     <input

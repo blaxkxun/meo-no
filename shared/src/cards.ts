@@ -44,6 +44,7 @@ export interface CardDefinition {
   accent: string;
   bgFrom: string;
   bgTo: string;
+  bgGradient?: string;
   panelBg: string;
   border: string;
   textColor: string;
@@ -91,12 +92,12 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
   // NOPE -> MÀU XANH DƯƠNG
   NOPE: {
     type: 'NOPE',
-    name: 'Không Đâu!',
-    shortName: 'Chặn',
+    name: 'ĐÉO!',
+    shortName: 'ĐÉO!',
     category: 'nope',
     isExpansion: false,
     deckCount: 5,
-    description: 'Chặn đứng mọi hành động (trừ Mèo Nổ & Gỡ Bom). Chặn của Chặn = Cho phép!',
+    description: 'Chặn đứng mọi hành động (trừ Mèo Nổ & Gỡ Bom). ĐÉO! của ĐÉO! = Cho phép!',
     shortHint: 'Chặn tức thì',
     needsTarget: false,
     accent: '#3b82f6',
@@ -183,8 +184,8 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
   // SEE_FUTURE -> MÀU HỒNG
   SEE_FUTURE: {
     type: 'SEE_FUTURE',
-    name: 'Nhìn Tương Lai',
-    shortName: 'Xem 3 Lá',
+    name: 'Soi 3',
+    shortName: 'Soi 3',
     category: 'future',
     isExpansion: false,
     deckCount: 5,
@@ -297,7 +298,7 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
   },
 
   // === 9 LÁ BÀI MỞ RỘNG ===
-  // SELF_ATTACK (dạng tấn công) -> MÀU ĐỎ
+  // SELF_ATTACK (dạng tấn công) -> MÀU ĐỎ NHẠT HƠN TẤN CÔNG ĐỂ DỄ PHÂN BIỆT
   SELF_ATTACK: {
     type: 'SELF_ATTACK',
     name: 'Tự Vả',
@@ -308,12 +309,12 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
     description: 'Khi đánh xuống, bạn phải tự nhận thêm +1 lượt bốc cho bản thân!',
     shortHint: 'Tự +1 lượt bốc',
     needsTarget: false,
-    accent: '#ef4444',
-    bgFrom: '#b91c1c',
-    bgTo: '#991b1b',
-    panelBg: '#7f1d1d',
-    border: '#fca5a5',
-    textColor: '#fef2f2',
+    accent: '#fca5a5',
+    bgFrom: '#f87171',
+    bgTo: '#ef4444',
+    panelBg: '#991b1b',
+    border: '#fee2e2',
+    textColor: '#ffffff',
     badgeText: 'CÔNG',
   },
   // COUNTER (phản công phản ứng 5s) -> ĐỎ CAM RỰC
@@ -338,8 +339,8 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
   // SHORT_FUTURE (nhìn tương lai) -> MÀU HỒNG
   SHORT_FUTURE: {
     type: 'SHORT_FUTURE',
-    name: 'Tương Lai Gần',
-    shortName: 'Xem 1 Lá',
+    name: 'Soi 1',
+    shortName: 'Soi 1',
     category: 'expansion',
     isExpansion: true,
     deckCount: 5,
@@ -354,47 +355,51 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
     textColor: '#fdf2f8',
     badgeText: 'TIÊN TRI',
   },
-  // ALTER_FUTURE (thay đổi tương lai) -> MÀU TÍM
+  // ALTER_FUTURE (Thao túng) -> GRADIENT TÍM - HỒNG
   ALTER_FUTURE: {
     type: 'ALTER_FUTURE',
-    name: 'Sắp Đặt Tương Lai',
-    shortName: 'Xếp 5 Lá',
+    name: 'Thao túng',
+    shortName: 'Thao túng',
     category: 'expansion',
     isExpansion: true,
     deckCount: 1,
     description: 'Xem trước 5 lá trên cùng và tự tay sắp xếp lại thứ tự của chúng!',
     shortHint: 'Xem & xếp 5 lá',
     needsTarget: false,
-    accent: '#a855f7',
-    bgFrom: '#9333ea',
-    bgTo: '#7e22ce',
+    accent: '#c026d3',
+    bgFrom: '#7e22ce',
+    bgTo: '#ec4899',
+    bgGradient: 'linear-gradient(150deg, #6b21a8 0%, #a855f7 48%, #ec4899 100%)',
     panelBg: '#581c87',
-    border: '#e9d5ff',
-    textColor: '#faf5ff',
+    border: '#fbcfe8',
+    textColor: '#fdf2f8',
     badgeText: 'TIÊN TRI',
   },
+  // COPIES (Copy) -> GRADIENT XANH CYAN - TRẮNG
   COPIES: {
     type: 'COPIES',
-    name: 'Nhân Bản',
-    shortName: 'Nhân Bản',
+    name: 'Copy',
+    shortName: 'Copy',
     category: 'expansion',
     isExpansion: true,
     deckCount: 2,
-    description: 'Sao chép chức năng của lá ngửa gần nhất trên sấp bài bỏ. Không chép được Không Đâu! & Gỡ Bom.',
+    description: 'Sao chép chức năng của lá ngửa gần nhất trên sấp bài bỏ. Không chép được ĐÉO! & Gỡ Bom.',
     shortHint: 'Chép lá ngửa',
     needsTarget: false,
-    accent: '#14b8a6',
-    bgFrom: '#0d9488',
-    bgTo: '#0f766e',
-    panelBg: '#134e4a',
-    border: '#99f6e4',
-    textColor: '#f0fdfa',
+    accent: '#06b6d4',
+    bgFrom: '#06b6d4',
+    bgTo: '#ffffff',
+    bgGradient: 'linear-gradient(150deg, #0891b2 0%, #22d3ee 46%, #cffafe 80%, #ffffff 100%)',
+    panelBg: '#164e63',
+    border: '#67e8f9',
+    textColor: '#083344',
+    isLight: true,
     badgeText: 'ĐẶC BIỆT',
   },
   ANNOY_2: {
     type: 'ANNOY_2',
-    name: 'Quấy Rối 2',
-    shortName: 'Khóa 2 Lá',
+    name: 'Lock 2',
+    shortName: 'Lock 2',
     category: 'expansion',
     isExpansion: true,
     deckCount: 1,
@@ -411,8 +416,8 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
   },
   ANNOY_1: {
     type: 'ANNOY_1',
-    name: 'Quấy Rối 1',
-    shortName: 'Khóa 1 Lá',
+    name: 'Lock 1',
+    shortName: 'Lock 1',
     category: 'expansion',
     isExpansion: true,
     deckCount: 2,
@@ -499,6 +504,7 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
     textColor: '#eef2ff',
     badgeText: 'CÔNG',
   },
+  // BARGAIN (Trả Giá) -> GRADIENT VÀNG - BẠC
   BARGAIN: {
     type: 'BARGAIN',
     name: 'Trả Giá',
@@ -509,30 +515,34 @@ export const CARD_DEFINITIONS: Record<CardType, CardDefinition> = {
     description: 'Rút cùng lúc 2 lá về tay rồi bí mật chọn 1 lá bất kỳ trên tay (kể cả Mèo Nổ vừa bốc!) nhét lại vào bất kỳ vị trí nào trong sấp bài. Nếu bốc liền 2 Mèo Nổ thì được nhét lại 1 lá, lá còn lại xử lý như bom bình thường.',
     shortHint: 'Lấy 2 lá, nhét lại 1 lá',
     needsTarget: false,
-    accent: '#f59e0b',
-    bgFrom: '#b45309',
-    bgTo: '#92400e',
+    accent: '#eab308',
+    bgFrom: '#eab308',
+    bgTo: '#cbd5e1',
+    bgGradient: 'linear-gradient(150deg, #ca8a04 0%, #facc15 44%, #e2e8f0 78%, #cbd5e1 100%)',
     panelBg: '#78350f',
     border: '#fef08a',
-    textColor: '#fffbeb',
+    textColor: '#1e293b',
+    isLight: true,
     badgeText: 'RÚT',
   },
+  // SUPER_CAT (Vua mèo) -> GRADIENT HỒNG ĐẬM - CAM
   SUPER_CAT: {
     type: 'SUPER_CAT',
-    name: 'Siêu Mèo Thường',
-    shortName: 'Siêu Mèo',
+    name: 'Vua mèo',
+    shortName: 'Vua mèo',
     category: 'expansion',
     isExpansion: true,
     deckCount: 1,
     description: 'Lá Huyền Thoại: Mỗi người chơi khác bắt buộc phải đưa cho bạn 1 lá Mèo thường nếu trên tay họ có!',
     shortHint: 'Thu 1 lá Mèo mỗi người',
     needsTarget: false,
-    accent: '#f43f5e',
+    accent: '#e11d48',
     bgFrom: '#be185d',
-    bgTo: '#831843',
+    bgTo: '#f97316',
+    bgGradient: 'linear-gradient(150deg, #9d174d 0%, #e11d48 48%, #f97316 100%)',
     panelBg: '#500724',
     border: '#fde047',
-    textColor: '#fff1f2',
+    textColor: '#fff7ed',
     badgeText: 'ĐẶC BIỆT',
   },
 };
@@ -607,6 +617,11 @@ export function getCardDef(type: CardType): CardDefinition {
 }
 
 const HAND_SORT_ORDER: Record<CardType, number> = {
+  // Legendary cards always sit cleanly to the LEFT of Defuse in hand
+  SUPER_CAT: 0.1,
+  BARGAIN: 0.2,
+  ALTER_FUTURE: 0.3,
+  COPIES: 0.4,
   DEFUSE: 1,
   NOPE: 2,
   ATTACK: 3,
@@ -614,17 +629,13 @@ const HAND_SORT_ORDER: Record<CardType, number> = {
   COUNTER: 5,
   SKIP: 6,
   REVERSE: 6.5,
-  ALTER_FUTURE: 7,
   SEE_FUTURE: 8,
   SHORT_FUTURE: 9,
   SHUFFLE: 10,
   FAVOR: 11,
   STEAL: 11.5,
-  SUPER_CAT: 11.8,
-  COPIES: 12,
   ANNOY_2: 13,
   ANNOY_1: 14,
-  BARGAIN: 14.5,
   DRAW_BOTTOM: 15,
   DRAW_RANDOM: 16,
   // Matching regular cat cards are strictly grouped right next to each other

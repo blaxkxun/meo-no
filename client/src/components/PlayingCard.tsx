@@ -1,7 +1,8 @@
 import { memo } from 'react';
 import { Lock } from 'lucide-react';
-import { getCardDef, type CardType } from '@meo-no/shared';
+import { getCardDef, isCatCard, type CardType } from '@meo-no/shared';
 import { CardArt } from './CardArt';
+import { CardMiniIcon } from './CardMiniIcon';
 
 export type CardSize = 'xs' | 'sm' | 'md' | 'lg';
 
@@ -101,7 +102,7 @@ interface PlayingCardProps {
   highlighted?: boolean;
   locked?: boolean;
   disabled?: boolean;
-  /** Displays a clean, high-contrast vertical Vietnamese label on the exposed left strip. */
+  /** Kept for caller compatibility — vertical spine text has been removed in favor of top-left pixel emblem + top card name */
   verticalSpine?: boolean;
   onClick?: () => void;
   className?: string;
@@ -110,8 +111,12 @@ interface PlayingCardProps {
 }
 
 /**
- * Clean solid-color Pixel Art Vietnamese card face — zero horizontal scanlines or cluttered borders,
- * high-contrast legible Be Vietnam Pro typography.
+ * Clean Pixel Art Vietnamese card face:
+ * - No category/type badge ("Công", "Thủ"...) and no vertical rotated left text.
+ * - Top-left square: color-coded square on regular Cat cards; larger bespoke pixel emblem square on functional cards.
+ * - Card name sits cleanly in the top header right next to the emblem.
+ * - Legendary cards use vibrant custom gradients WITHOUT permanent outer glow halos;
+ *   hovering any card activates a pulsing legendary-style breathing aura instead.
  */
 export const PlayingCard = memo(function PlayingCard({
   type,
@@ -121,7 +126,6 @@ export const PlayingCard = memo(function PlayingCard({
   highlighted = false,
   locked = false,
   disabled = false,
-  verticalSpine = false,
   onClick,
   className = '',
   style,
@@ -130,239 +134,195 @@ export const PlayingCard = memo(function PlayingCard({
   const def = getCardDef(type);
   const copiedDef = copiedType ? getCardDef(copiedType) : null;
   const isLight = Boolean(def.isLight);
-  const isAlterLegendary = type === 'ALTER_FUTURE' || copiedType === 'ALTER_FUTURE';
-  const isCopiesLegendary = type === 'COPIES';
-  const isBargainLegendary = type === 'BARGAIN' || copiedType === 'BARGAIN';
-  const isSuperCatLegendary = type === 'SUPER_CAT' || copiedType === 'SUPER_CAT';
+  const isCat = isCatCard(type);
+  const isLegendary =
+    type === 'ALTER_FUTURE' ||
+    type === 'COPIES' ||
+    type === 'BARGAIN' ||
+    type === 'SUPER_CAT';
 
   const artSize =
     size === 'xs'
       ? 'w-8 h-8'
       : size === 'sm'
-        ? 'w-14 h-14'
+        ? 'w-[54px] h-[54px]'
         : size === 'lg'
-          ? 'w-[106px] h-[106px]'
-          : verticalSpine
-            ? 'w-[74px] h-[74px]'
-            : 'w-[80px] h-[80px]';
+          ? 'w-[108px] h-[108px]'
+          : 'w-[86px] h-[86px]';
+
+  const bgStyle: React.CSSProperties = def.bgGradient
+    ? { background: def.bgGradient }
+    : { backgroundColor: def.bgFrom };
 
   const cardBody = (
     <div
       onClick={onClick}
       style={{
-        backgroundColor: def.bgFrom,
+        ...bgStyle,
         borderColor: selected
           ? '#fef08a'
           : highlighted
-            ? '#ffffff'
+            ? '#fef08a'
             : locked
               ? '#ef4444'
-              : isCopiesLegendary
-                ? '#ccfbf1'
-                : isSuperCatLegendary
-                  ? '#fde047'
-                  : isBargainLegendary
-                    ? '#fef08a'
-                    : isAlterLegendary
-                      ? '#f5d0fe'
-                      : def.border,
+              : def.border,
         color: def.textColor,
         ...style,
       }}
       title={`${def.name}: ${def.description}`}
       className={[
-        'relative select-none overflow-hidden border-2 flex transition-shadow duration-100',
+        'relative select-none overflow-hidden border-2 flex flex-col justify-between transition-shadow duration-100',
         isLight ? 'pixel-card-light' : 'pixel-card',
-        isCopiesLegendary && !locked
-          ? 'card-copies-legendary'
-          : isSuperCatLegendary && !locked
-            ? 'card-supercat-legendary'
-            : isBargainLegendary && !locked
-              ? 'card-bargain-legendary'
-              : isAlterLegendary && !locked
-                ? 'card-alter-legendary'
-                : '',
         SIZE_MAP[size],
-        !selected && highlighted
-          ? 'ring-2 ring-white/90 shadow-[0_8px_24px_rgba(0,0,0,0.65)]'
-          : '',
+        !selected && highlighted && !locked ? 'card-hover-legendary-aura' : '',
         onClick && !disabled ? 'cursor-pointer' : '',
         disabled && !selected ? 'opacity-70' : '',
         className,
       ].join(' ')}
     >
-      {/* Metallic top-edge light reflection when card is hovered */}
-      {highlighted && !locked && size !== 'xs' && (
-        <div className="pointer-events-none absolute top-0 left-0 right-0 h-[3.5px] z-30 card-hover-top-glint" />
+      {/* Animated Twinkling Pixel-Star Sparkles across Legendary card face (NO outer halo!) */}
+      {isLegendary && !locked && size !== 'xs' && (
+        <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+          {[
+            { top: '16%', left: '80%', delay: '0s', dur: '1.7s', sz: 11 },
+            { top: '34%', left: '12%', delay: '0.45s', dur: '1.9s', sz: 9 },
+            { top: '58%', left: '84%', delay: '0.9s', dur: '1.6s', sz: 10 },
+            { top: '76%', left: '14%', delay: '1.25s', dur: '2.0s', sz: 11 },
+            { top: '24%', left: '48%', delay: '0.7s', dur: '2.2s', sz: 8 },
+          ].map((sp, idx) => (
+            <svg
+              key={idx}
+              viewBox="0 0 7 7"
+              shapeRendering="crispEdges"
+              style={{
+                top: sp.top,
+                left: sp.left,
+                width: size === 'sm' ? Math.max(6, sp.sz - 3) : sp.sz,
+                height: size === 'sm' ? Math.max(6, sp.sz - 3) : sp.sz,
+                animationDelay: sp.delay,
+                animationDuration: sp.dur,
+              }}
+              className="absolute pixel-art-crisp animate-legendary-star drop-shadow-[0_0_3px_rgba(255,255,255,0.95)]"
+            >
+              <rect x="3" y="0" width="1" height="7" fill="#ffffff" />
+              <rect x="0" y="3" width="7" height="1" fill="#ffffff" />
+              <rect x="2" y="2" width="3" height="3" fill="#fef08a" />
+              <rect x="3" y="3" width="1" height="1" fill="#ffffff" />
+            </svg>
+          ))}
+        </div>
       )}
 
-      {/* Legendary corner sparkle accents for ALTER_FUTURE */}
-      {isAlterLegendary && !isCopiesLegendary && !locked && size !== 'xs' && (
-        <>
-          <span className="pointer-events-none absolute top-1 right-1.5 text-[10px] text-amber-200 animate-pulse z-10">
-            ✦
-          </span>
-          <span className="pointer-events-none absolute bottom-10 right-1.5 text-[9px] text-fuchsia-200 animate-ping z-10">
-            ✦
-          </span>
-        </>
-      )}
+      {/* TOP BAR: Left Identification Square (Color Square for Regular Cats / Larger Pixel Emblem for Functional Cards) + Card Name */}
+      <div
+        className={[
+          'relative z-10 flex items-center gap-1.5 leading-none shrink-0',
+          size === 'xs' ? 'p-0.5' : size === 'sm' ? 'px-1 pt-1 pb-0.5' : 'px-1.5 pt-1.5 pb-0.5',
+        ].join(' ')}
+      >
+        {size !== 'xs' &&
+          (isCat ? (
+            /* Regular Cat Cards: Compact 50% smaller color-coded square */
+            <span
+              style={{ backgroundColor: def.accent }}
+              className={[
+                'shrink-0 rounded-[2px] border border-black shadow-[1px_1px_0_rgba(0,0,0,0.55)]',
+                size === 'sm' ? 'w-2 h-2' : size === 'lg' ? 'w-3 h-3' : 'w-2.5 h-2.5',
+              ].join(' ')}
+            />
+          ) : (
+            /* Functional Cards: Larger crisp square with bespoke Pixel Art emblem */
+            <span
+              style={{
+                backgroundColor: isLight ? 'rgba(15, 23, 42, 0.84)' : 'rgba(9, 9, 11, 0.52)',
+                borderColor: isLight ? '#09090b' : 'rgba(255, 255, 255, 0.35)',
+              }}
+              className={[
+                'shrink-0 rounded-[4px] border-2 flex items-center justify-center shadow-[1px_2px_0_rgba(0,0,0,0.7)]',
+                size === 'sm' ? 'w-5 h-5' : size === 'lg' ? 'w-8 h-8' : 'w-7 h-7',
+              ].join(' ')}
+            >
+              <CardMiniIcon
+                type={type}
+                className={
+                  size === 'sm' ? 'w-3.5 h-3.5' : size === 'lg' ? 'w-6 h-6' : 'w-5 h-5'
+                }
+              />
+            </span>
+          ))}
 
-      {/* Legendary golden scales-of-fate accents for BARGAIN (Trả Giá) */}
-      {isBargainLegendary && !isCopiesLegendary && !locked && size !== 'xs' && (
-        <>
-          <span className="pointer-events-none absolute top-1 right-1.5 text-[11px] text-amber-100 animate-pulse z-10 drop-shadow-[0_0_6px_rgba(250,204,21,0.95)]">
-            ★
-          </span>
-          <span className="pointer-events-none absolute bottom-10 right-1.5 text-[9px] text-yellow-200 animate-ping z-10">
-            ✦
-          </span>
-          <span className="pointer-events-none absolute bottom-10 left-8 text-[9px] text-orange-200/95 animate-pulse z-10">
-            ✦
-          </span>
-        </>
-      )}
-
-      {/* Legendary rose-gold royal crown accents for SUPER_CAT (Siêu Mèo Thường) */}
-      {isSuperCatLegendary && !isCopiesLegendary && !locked && size !== 'xs' && (
-        <>
-          <span className="pointer-events-none absolute top-1 right-1.5 text-[11px] text-amber-200 animate-pulse z-10 drop-shadow-[0_0_6px_rgba(253,224,71,0.95)]">
-            ★
-          </span>
-          <span className="pointer-events-none absolute bottom-10 right-1.5 text-[9px] text-pink-200 animate-ping z-10">
-            ✦
-          </span>
-          <span className="pointer-events-none absolute bottom-10 left-8 text-[9px] text-amber-200/95 animate-pulse z-10">
-            ✦
-          </span>
-        </>
-      )}
-
-      {/* Legendary twin mirror-glint accents for COPIES (Nhân Bản) */}
-      {isCopiesLegendary && !locked && size !== 'xs' && (
-        <>
-          <span className="pointer-events-none absolute top-1 right-1.5 text-[11px] text-teal-100 animate-pulse z-10 drop-shadow-[0_0_6px_rgba(94,234,212,0.95)]">
-            ❖
-          </span>
-          <span className="pointer-events-none absolute bottom-10 right-1.5 text-[9px] text-amber-200 animate-ping z-10">
-            ✦
-          </span>
-          <span className="pointer-events-none absolute bottom-10 left-8 text-[9px] text-cyan-200/90 animate-pulse z-10">
-            ✧
-          </span>
-        </>
-      )}
-      {/* Left Vertical Spine (for fanned overlapped hand — clean, spacious, readable) */}
-      {verticalSpine && size !== 'xs' && (
-        <div
-          className="w-7 shrink-0 h-full flex flex-col items-center justify-between py-2"
-          style={{
-            backgroundColor: isLight ? 'rgba(15, 23, 42, 0.06)' : 'rgba(0, 0, 0, 0.24)',
-          }}
-        >
-          <span
-            className="w-2.5 h-2.5 rounded-[2px] border border-black/50 shrink-0"
-            style={{ backgroundColor: def.accent }}
-          />
+        {/* Card Name placed cleanly in top header slot (replaces removed category badge!) */}
+        {size !== 'xs' && (
           <span
             className={[
-              'vertical-card-spine font-extrabold tracking-tight leading-none text-[11px] max-h-[126px] overflow-hidden text-ellipsis whitespace-nowrap',
-              isLight ? 'text-slate-900' : 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.7)]',
+              'min-w-0 flex-1 rounded-[3px] px-1 py-0.5 font-extrabold tracking-tight truncate',
+              size === 'sm'
+                ? 'text-[9.5px]'
+                : size === 'lg'
+                  ? 'text-[13px]'
+                  : 'text-[11px]',
             ].join(' ')}
+            style={{
+              backgroundColor: isLight
+                ? 'rgba(15, 23, 42, 0.12)'
+                : 'rgba(0, 0, 0, 0.36)',
+              color: isLight ? '#0f172a' : '#ffffff',
+            }}
           >
             {def.name}
           </span>
-          <span
-            className={[
-              'text-[9px] font-black leading-none',
-              isLight ? 'text-slate-500' : 'text-amber-300',
-            ].join(' ')}
-          >
-            {def.isExpansion ? '★' : '•'}
-          </span>
-        </div>
-      )}
-
-      {/* Main Card Content — clean flat layout, zero horizontal divider lines */}
-      <div className="flex-1 min-w-0 flex flex-col justify-between p-1.5">
-        {/* Top European Heraldic Group Crest (shared category name: CÔNG / THỦ / CƯỚP / TIÊN TRI...) */}
-        <div className="flex items-center justify-between gap-1 leading-none">
-          <span
-            className="rounded px-1.5 py-0.5 font-extrabold uppercase tracking-wider truncate"
-            style={{
-              backgroundColor: isLight ? 'rgba(15, 23, 42, 0.1)' : 'rgba(0, 0, 0, 0.36)',
-              color: isLight ? '#1e293b' : '#fef08a',
-              fontSize: size === 'sm' ? '8px' : '9.5px',
-            }}
-          >
-            {def.badgeText ?? 'BÀI'}
-          </span>
-          {def.isExpansion && (
-            <span className="text-[11px] leading-none text-amber-300 drop-shadow">✦</span>
-          )}
-        </div>
-
-        {/* High-Resolution 48x48 European Pixel Art Medallion with subtle gold corner gems */}
-        <div
-          className="relative my-auto mx-auto flex items-center justify-center rounded-xl p-1"
-          style={{
-            backgroundColor: isLight ? 'rgba(255, 255, 255, 0.94)' : 'rgba(0, 0, 0, 0.25)',
-            boxShadow: isCopiesLegendary
-              ? 'inset 0 0 0 1px rgba(153, 246, 228, 0.45), 0 0 12px rgba(45, 212, 191, 0.28)'
-              : isLight
-                ? 'inset 0 0 0 1px rgba(15, 23, 42, 0.12)'
-                : 'inset 0 0 0 1px rgba(254, 240, 138, 0.22)',
-          }}
-        >
-          {size !== 'xs' && (
-            <>
-              <span className="pointer-events-none absolute top-0.5 left-0.5 w-1 h-1 bg-amber-300/75" />
-              <span className="pointer-events-none absolute top-0.5 right-0.5 w-1 h-1 bg-amber-300/75" />
-              <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-1 h-1 bg-amber-300/75" />
-              <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-1 h-1 bg-amber-300/75" />
-            </>
-          )}
-          <CardArt type={type} className={`${artSize} pixel-art-crisp`} />
-        </div>
-
-        {/* Bottom description area:
-            - When verticalSpine=true (in hand): top crest already shows shared group name and left spine shows card name,
-              so bottom area displays ONLY the concise action description (no repetition of shared group name!).
-            - When standalone (discard/modals): shows card's specific name + concise action hint. */}
-        <div className="text-center px-0.5 min-h-[20px] flex flex-col justify-center">
-          {!verticalSpine && (
-            <div
-              className={[
-                'font-extrabold leading-snug line-clamp-1',
-                size === 'sm' ? 'text-[10px]' : size === 'lg' ? 'text-sm' : 'text-[11.5px]',
-                isLight ? 'text-slate-900' : 'text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]',
-              ].join(' ')}
-            >
-              {def.name}
-            </div>
-          )}
-          {showHint && size !== 'sm' && size !== 'xs' && (
-            <div
-              className={[
-                verticalSpine
-                  ? 'text-[10px] leading-tight line-clamp-2 font-bold'
-                  : 'mt-0.5 text-[9px] leading-tight line-clamp-1 font-semibold',
-                isLight
-                  ? 'text-slate-700'
-                  : verticalSpine
-                    ? 'text-white/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]'
-                    : 'text-white/85',
-              ].join(' ')}
-            >
-              {copiedDef ? `Chép: ${copiedDef.shortName}` : def.shortHint}
-            </div>
-          )}
-        </div>
+        )}
       </div>
 
-      {/* Locked overlay (Quấy Rối 1 / 2) */}
+      {/* CENTER: High-Resolution 48x48 European Pixel Art Medallion */}
+      <div
+        className="relative z-10 my-auto mx-auto flex items-center justify-center rounded-xl p-1"
+        style={{
+          backgroundColor: isLight ? 'rgba(255, 255, 255, 0.88)' : 'rgba(0, 0, 0, 0.26)',
+          boxShadow: isLight
+            ? 'inset 0 0 0 1px rgba(15, 23, 42, 0.14)'
+            : 'inset 0 0 0 1px rgba(254, 240, 138, 0.22)',
+        }}
+      >
+        {size !== 'xs' && (
+          <>
+            <span className="pointer-events-none absolute top-0.5 left-0.5 w-1 h-1 bg-amber-300/75" />
+            <span className="pointer-events-none absolute top-0.5 right-0.5 w-1 h-1 bg-amber-300/75" />
+            <span className="pointer-events-none absolute bottom-0.5 left-0.5 w-1 h-1 bg-amber-300/75" />
+            <span className="pointer-events-none absolute bottom-0.5 right-0.5 w-1 h-1 bg-amber-300/75" />
+          </>
+        )}
+        <CardArt type={type} className={`${artSize} pixel-art-crisp`} />
+      </div>
+
+      {/* BOTTOM: Concise Action Hint (card name is already displayed at top!) */}
+      <div
+        className={[
+          'relative z-10 text-center flex flex-col justify-center shrink-0',
+          size === 'xs'
+            ? 'px-0.5 pb-0.5'
+            : size === 'sm'
+              ? 'px-1 pb-1 min-h-[14px]'
+              : 'px-1.5 pb-1.5 min-h-[22px]',
+        ].join(' ')}
+      >
+        {showHint && size !== 'sm' && size !== 'xs' && (
+          <div
+            className={[
+              'text-[10px] leading-tight line-clamp-2 font-bold',
+              isLight
+                ? 'text-slate-900/90'
+                : 'text-white/95 drop-shadow-[0_1px_1px_rgba(0,0,0,0.65)]',
+            ].join(' ')}
+          >
+            {copiedDef ? `Chép: ${copiedDef.shortName}` : def.shortHint}
+          </div>
+        )}
+      </div>
+
+      {/* Locked overlay (Lock 1 / Lock 2) */}
       {locked && (
-        <div className="absolute inset-0 bg-zinc-950/78 flex flex-col items-center justify-center p-1.5 text-center">
+        <div className="absolute inset-0 z-20 bg-zinc-950/78 flex flex-col items-center justify-center p-1.5 text-center">
           <div className="rounded-lg bg-red-600 p-1.5 border-2 border-black shadow">
             <Lock className="w-5 h-5 text-white" />
           </div>
@@ -379,7 +339,7 @@ export const PlayingCard = memo(function PlayingCard({
 
       {/* Copied pill indicator on discard pile */}
       {copiedDef && !locked && (
-        <div className="absolute top-7 right-1.5 rounded bg-teal-300 px-1.5 py-0.5 text-[9px] font-extrabold text-teal-950 border border-black shadow">
+        <div className="absolute top-9 right-1.5 z-20 rounded bg-cyan-300 px-1.5 py-0.5 text-[9px] font-extrabold text-cyan-950 border border-black shadow">
           → {copiedDef.shortName}
         </div>
       )}

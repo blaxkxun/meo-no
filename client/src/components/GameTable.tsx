@@ -39,6 +39,7 @@ import { BgmVolumeControl } from './BgmVolumeControl';
 import { HeldCardOverlay, type HeldCardState } from './HeldCardOverlay';
 import { ArcadePlayerHud } from './ArcadePlayerHud';
 import { ArcadeDirectionTrack } from './ArcadeDirectionTrack';
+import { LegendaryShowcase } from './LegendaryShowcase';
 import {
   FlyingCardLayer,
   type ActiveEmojiBubble,
@@ -264,6 +265,7 @@ export function GameTable({
   const [superCatBurst, setSuperCatBurst] = useState<{
     id: string;
     subtitle: string;
+    mode: 'play' | 'draw';
   } | null>(null);
   const [starterBanner, setStarterBanner] = useState<{ name: string; isMe: boolean } | null>(() => {
     if (game.status !== 'PLAYING' || !game.currentTurnPlayerId) return null;
@@ -386,7 +388,8 @@ export function GameTable({
       const burstId = `draw_${superCatCard.id}`;
       setSuperCatBurst({
         id: burstId,
-        subtitle: 'Bạn vừa bốc được lá Huyền Thoại: Siêu Mèo Thường!',
+        subtitle: 'Bạn vừa bốc được lá Huyền Thoại: Vua mèo!',
+        mode: 'draw',
       });
       playSfx('super_cat');
       window.setTimeout(
@@ -482,8 +485,8 @@ export function GameTable({
           setCopiesBurst({
             id: ev.id,
             subtitle: copiedLabel
-              ? `${actorName} nhân bản chức năng [${copiedLabel}]!`
-              : `${actorName} kích hoạt Gương Nhân Bản!`,
+              ? `${actorName} Copy chức năng [${copiedLabel}]!`
+              : `${actorName} kích hoạt lá Copy!`,
             copiedType: ev.copiedType,
           });
           window.setTimeout(
@@ -502,11 +505,12 @@ export function GameTable({
         } else if (types.includes('SUPER_CAT')) {
           setSuperCatBurst({
             id: ev.id,
-            subtitle: `${actorName} triệu hồi Siêu Mèo Thường — thu Mèo thường cả bàn!`,
+            subtitle: 'Mọi người chơi đưa 1 lá mèo ngẫu nhiên',
+            mode: 'play',
           });
           window.setTimeout(
             () => setSuperCatBurst((cur) => (cur?.id === ev.id ? null : cur)),
-            1900
+            2900
           );
         } else if (types.includes('ALTER_FUTURE') || ev.copiedType === 'ALTER_FUTURE') {
           setAlterBurst({
@@ -805,8 +809,8 @@ export function GameTable({
         isCombo3: false,
         isCombo5: false,
         label: 'Lá bị khóa',
-        hint: 'Lá bài đang bị Quấy Rối — hãy bốc bài để giải khóa!',
-        reason: 'Lá bài đang bị khóa bởi Quấy Rối — không thể đánh!',
+        hint: 'Lá bài đang bị Lock — hãy bốc bài để giải khóa!',
+        reason: 'Lá bài đang bị khóa bởi Lock — không thể đánh!',
         effectiveType: null,
       };
     }
@@ -818,7 +822,7 @@ export function GameTable({
       if (c.type === 'DEFUSE')
         return { canPlay: false, needsTarget: false, isCombo3: false, isCombo5: false, label: 'Gỡ Bom', hint: 'Tự kích hoạt khi bốc trúng Mèo Nổ', reason: 'Gỡ Bom chỉ tự kích hoạt khi bạn bốc trúng Mèo Nổ!', effectiveType: null };
       if (c.type === 'NOPE')
-        return { canPlay: false, needsTarget: false, isCombo3: false, isCombo5: false, label: 'Không Đâu!', hint: 'Chỉ dùng khi có hành động đang chờ chặn', reason: 'Chỉ dùng được Không Đâu! trong cửa sổ chặn 5 giây!', effectiveType: null };
+        return { canPlay: false, needsTarget: false, isCombo3: false, isCombo5: false, label: 'ĐÉO!', hint: 'Chỉ dùng khi có hành động đang chờ chặn', reason: 'Chỉ dùng được ĐÉO! trong cửa sổ chặn 5 giây!', effectiveType: null };
       if (isCatCard(c.type))
         return {
           canPlay: false,
@@ -838,9 +842,9 @@ export function GameTable({
             needsTarget: false,
             isCombo3: false,
             isCombo5: false,
-            label: 'Nhân Bản',
+            label: 'Copy',
             hint: 'Lá ngửa trên cùng không thể sao chép!',
-            reason: 'Không thể Nhân Bản lá trên cùng (cấm Không Đâu!, Gỡ Bom & Mèo thường)!',
+            reason: 'Không thể Copy lá trên cùng (cấm ĐÉO!, Gỡ Bom & Mèo thường)!',
             effectiveType: null,
           };
         }
@@ -850,7 +854,7 @@ export function GameTable({
           needsTarget: effDef.needsTarget,
           isCombo3: false,
           isCombo5: false,
-          label: `Nhân Bản → ${effDef.shortName}`,
+          label: `Copy → ${effDef.shortName}`,
           hint: `Sao chép chức năng của [${effDef.name}]`,
           reason: '',
           effectiveType: game.copyableCardType,
@@ -1078,7 +1082,7 @@ export function GameTable({
       }
     }
     if (card.locked) {
-      triggerInvalidFeedback('Lá bài này đang bị khóa bởi Quấy Rối — hãy bốc bài để giải khóa!');
+      triggerInvalidFeedback('Lá bài này đang bị khóa bởi Lock — hãy bốc bài để giải khóa!');
       return;
     }
     onClearError();
@@ -1730,125 +1734,13 @@ export function GameTable({
         quakeHeavy ? 'animate-quake-heavy' : shakeScreen ? 'animate-shake' : '',
       ].join(' ')}
     >
-      {/* Legendary Special Visual Burst Overlay when ALTER_FUTURE appears */}
-      {alterBurst && (
-        <div
-          key={alterBurst.id}
-          className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
-        >
-          <div className="absolute w-72 h-72 rounded-full border-4 border-fuchsia-400/80 shadow-[0_0_60px_rgba(192,132,252,0.85)] animate-arcane-ring" />
-          <div
-            className="absolute w-52 h-52 rounded-full border-4 border-dashed border-amber-300/90 animate-arcane-ring"
-            style={{ animationDelay: '120ms' }}
-          />
-          <div className="relative flex flex-col items-center gap-3 animate-arcane-burst">
-            <div className="scale-110">
-              <PlayingCard type="ALTER_FUTURE" size="md" />
-            </div>
-            <div className="rounded-xl bg-gradient-to-r from-purple-950/95 via-fuchsia-900/95 to-purple-950/95 px-6 py-2.5 border-2 border-amber-300 shadow-[0_0_35px_rgba(217,70,239,0.8)] text-center">
-              <div className="font-display text-xl sm:text-2xl text-amber-200 tracking-wide">
-                ✨ THAO TÚNG TƯƠNG LAI ✨
-              </div>
-              <div className="text-xs font-bold text-fuchsia-100 mt-0.5">
-                {alterBurst.subtitle}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Legendary Prismatic Mirror Burst Overlay when COPIES (Nhân Bản) appears */}
-      {copiesBurst && (
-        <div
-          key={copiesBurst.id}
-          className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
-        >
-          {/* Expanding concentric crystalline mirror shockwaves */}
-          <div className="absolute w-72 h-72 rounded-full border-4 border-teal-300/85 shadow-[0_0_65px_rgba(45,212,191,0.85)] animate-mirror-ring" />
-          <div
-            className="absolute w-52 h-52 rotate-45 border-4 border-dashed border-amber-300/90 shadow-[0_0_40px_rgba(254,240,138,0.6)] animate-mirror-ring"
-            style={{ animationDelay: '110ms' }}
-          />
-          <div className="relative flex flex-col items-center gap-4 animate-arcane-burst">
-            {/* Twin Mirror-Clone Splitting Card Showcase */}
-            <div className="relative flex items-center justify-center h-[196px] w-[220px]">
-              {/* Left mirror-echo ghost card */}
-              <div className="absolute animate-mirror-split-l drop-shadow-[0_0_24px_rgba(94,234,212,0.85)]">
-                <PlayingCard type="COPIES" size="md" />
-              </div>
-              {/* Right materialized clone (shows copied card if played, or twin COPIES if drawn) */}
-              <div className="absolute animate-mirror-split-r drop-shadow-[0_0_28px_rgba(254,240,138,0.85)]">
-                <PlayingCard
-                  type={copiesBurst.copiedType ?? 'COPIES'}
-                  size="md"
-                />
-              </div>
-            </div>
-            <div className="rounded-xl bg-gradient-to-r from-teal-950/95 via-emerald-900/95 to-teal-950/95 px-6 py-2.5 border-2 border-teal-200 shadow-[0_0_38px_rgba(45,212,191,0.82)] text-center">
-              <div className="font-display text-xl sm:text-2xl text-teal-100 tracking-wide drop-shadow-[0_0_10px_rgba(94,234,212,0.9)]">
-                ❖ NHÂN BẢN ❖
-              </div>
-              <div className="text-xs font-bold text-amber-200 mt-0.5">
-                {copiesBurst.subtitle}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Legendary Imperial Gold Burst Overlay when BARGAIN (Trả Giá) appears */}
-      {bargainBurst && (
-        <div
-          key={bargainBurst.id}
-          className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
-        >
-          <div className="absolute w-72 h-72 rounded-full border-4 border-amber-300/90 shadow-[0_0_70px_rgba(245,158,11,0.9)] animate-bargain-ring" />
-          <div
-            className="absolute w-56 h-56 rotate-45 border-4 border-dashed border-orange-400/90 shadow-[0_0_45px_rgba(251,146,60,0.75)] animate-bargain-ring"
-            style={{ animationDelay: '120ms' }}
-          />
-          <div className="relative flex flex-col items-center gap-3.5 animate-arcane-burst">
-            <div className="scale-115 drop-shadow-[0_0_32px_rgba(250,204,21,0.95)]">
-              <PlayingCard type="BARGAIN" size="md" />
-            </div>
-            <div className="rounded-xl bg-gradient-to-r from-amber-950/95 via-amber-800/95 to-orange-950/95 px-6 py-2.5 border-2 border-yellow-200 shadow-[0_0_42px_rgba(245,158,11,0.9)] text-center">
-              <div className="font-display text-xl sm:text-2xl text-amber-200 tracking-wide drop-shadow-[0_2px_0_#000]">
-                ⚖️ TRẢ GIÁ ⚖️
-              </div>
-              <div className="text-xs font-bold text-yellow-100 mt-0.5">
-                {bargainBurst.subtitle}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Legendary Rose-Gold Burst Overlay when SUPER_CAT (Siêu Mèo Thường) appears */}
-      {superCatBurst && (
-        <div
-          key={superCatBurst.id}
-          className="pointer-events-none fixed inset-0 z-[80] flex items-center justify-center overflow-hidden"
-        >
-          <div className="absolute w-72 h-72 rounded-full border-4 border-rose-400/90 shadow-[0_0_70px_rgba(244,63,94,0.9)] animate-bargain-ring" />
-          <div
-            className="absolute w-56 h-56 rotate-45 border-4 border-dashed border-amber-300/95 shadow-[0_0_45px_rgba(253,224,71,0.8)] animate-bargain-ring"
-            style={{ animationDelay: '120ms' }}
-          />
-          <div className="relative flex flex-col items-center gap-3.5 animate-arcane-burst">
-            <div className="scale-115 drop-shadow-[0_0_32px_rgba(244,63,94,0.95)]">
-              <PlayingCard type="SUPER_CAT" size="md" />
-            </div>
-            <div className="rounded-xl bg-gradient-to-r from-rose-950/95 via-pink-800/95 to-rose-950/95 px-6 py-2.5 border-2 border-amber-300 shadow-[0_0_42px_rgba(244,63,94,0.9)] text-center">
-              <div className="font-display text-xl sm:text-2xl text-amber-200 tracking-wide drop-shadow-[0_2px_0_#000]">
-                👑 SIÊU MÈO THƯỜNG 👑
-              </div>
-              <div className="text-xs font-bold text-rose-100 mt-0.5">
-                {superCatBurst.subtitle}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Frameless Legendary Showcases with Curved Circular Podium Pixel Text & Animated Emperor Cat */}
+      <LegendaryShowcase
+        alterBurst={alterBurst}
+        copiesBurst={copiesBurst}
+        bargainBurst={bargainBurst}
+        superCatBurst={superCatBurst}
+      />
 
       {/* Live 60fps Physics Held Card Overlay */}
       <HeldCardOverlay held={heldDrag} pointerRef={dragPointerRef} />
@@ -2294,7 +2186,7 @@ export function GameTable({
                         {/* Locked Cards Badge */}
                         {opp.lockedCount > 0 && (
                           <span
-                            title={`${opp.lockedCount} lá đang bị khóa bởi Quấy Rối`}
+                            title={`${opp.lockedCount} lá đang bị khóa bởi Lock`}
                             className="inline-flex items-center gap-0.5 rounded-md bg-red-600 px-1.5 py-0.5 text-[10px] font-black text-white border border-black tabular-nums"
                           >
                             <Lock className="w-2.5 h-2.5" />
@@ -2529,7 +2421,7 @@ export function GameTable({
                 </div>
                 {game.pendingAction.nopeCount > 0 && (
                   <div className="text-[11px] font-bold text-blue-300 mt-0.5">
-                    Chuỗi Không Đâu!: {game.pendingAction.nopeCount} lần (cuối: {game.pendingAction.lastNopeByName})
+                    Chuỗi ĐÉO!: {game.pendingAction.nopeCount} lần (cuối: {game.pendingAction.lastNopeByName})
                   </div>
                 )}
               </div>
@@ -2556,7 +2448,7 @@ export function GameTable({
                       >
                         {game.pendingAction.nopeCount % 2 === 1
                           ? `PHẢN CHẶN! (${myUnlockedNopeCount})`
-                          : `CHẶN NOPE! (${myUnlockedNopeCount})`}
+                          : `ĐÉO! (${myUnlockedNopeCount})`}
                       </button>
                     )}
                   </div>
@@ -2723,7 +2615,7 @@ export function GameTable({
                       ].join(' ')}
                     >
                       {isSelected && !isBeingHeld && (
-                        <div className="absolute -top-3.5 right-1 z-40 rounded bg-amber-400 text-black font-extrabold text-[10px] px-1.5 py-0.5 border border-black shadow">
+                        <div className="absolute -top-3.5 left-1 z-40 rounded bg-amber-400 text-black font-extrabold text-[10px] px-1.5 py-0.5 border border-black shadow">
                           #{selectedIds.indexOf(card.id) + 1}
                         </div>
                       )}

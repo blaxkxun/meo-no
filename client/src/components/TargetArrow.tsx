@@ -46,17 +46,17 @@ function resolveArrowIcon(arrow: TargetArrowEvent): ArrowIconKind {
   if (arrow.iconKind) return arrow.iconKind;
   const lower = arrow.label.toLowerCase();
   if (lower.includes('phản đòn') || lower.includes('dội')) return 'counter';
-  if (lower.includes('không đâu') || lower.includes('phản chặn') || lower.includes('nope')) return 'nope';
+  if (lower.includes('đéo') || lower.includes('không đâu') || lower.includes('phản chặn') || lower.includes('nope')) return 'nope';
   if (lower.includes('tấn công') || lower.includes('lượt')) return 'attack';
   if (lower.includes('cướp') || lower.includes('đoán')) return 'steal';
   if (lower.includes('xin') || lower.includes('đưa')) return 'favor';
-  if (lower.includes('khóa') || lower.includes('quấy rối')) return 'annoy';
+  if (lower.includes('khóa') || lower.includes('lock') || lower.includes('quấy rối')) return 'annoy';
   if (lower.includes('sắp đặt') || lower.includes('thao túng')) return 'alter';
-  if (lower.includes('tương lai') || lower.includes('nhìn') || lower.includes('xem')) return 'future';
+  if (lower.includes('soi') || lower.includes('tương lai') || lower.includes('nhìn') || lower.includes('xem')) return 'future';
   if (lower.includes('xào')) return 'shuffle';
   if (lower.includes('trả giá')) return 'bargain';
   if (lower.includes('bốc')) return 'draw';
-  if (lower.includes('siêu mèo')) return 'super_cat';
+  if (lower.includes('vua mèo') || lower.includes('siêu mèo')) return 'super_cat';
   return 'target';
 }
 

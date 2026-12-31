@@ -424,15 +424,6 @@ export function ArcadePlayerHud({
                     : 'THÔNG TIN LÁ BÀI'}
               </span>
             </div>
-
-            {inspectedDef?.badgeText && (
-              <span
-                style={{ backgroundColor: inspectedDef.accent }}
-                className="rounded-[3px] px-1.5 py-[1px] text-[8.5px] font-black uppercase text-white border border-black shadow-sm shrink-0"
-              >
-                {inspectedDef.badgeText}
-              </span>
-            )}
           </div>
 
           {/* Crisp Pixel-Art Card Showcase Tile (Fixed Height — Never Shifts!) */}
@@ -442,7 +433,9 @@ export function ArcadePlayerHud({
                 <div className="flex items-center gap-2.5 shrink-0 pb-2 border-b-2 border-dashed border-amber-300/20">
                   <div
                     style={{
-                      background: `linear-gradient(135deg, ${inspectedDef.bgFrom}, ${inspectedDef.bgTo})`,
+                      background:
+                        inspectedDef.bgGradient ??
+                        `linear-gradient(135deg, ${inspectedDef.bgFrom}, ${inspectedDef.bgTo})`,
                       borderColor: inspectedDef.border,
                     }}
                     className="relative shrink-0 w-14 h-[68px] rounded-[4px] border-2 shadow-[2px_3px_0_#09090b] flex items-center justify-center overflow-hidden"

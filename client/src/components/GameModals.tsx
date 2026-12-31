@@ -339,7 +339,7 @@ export function AlterFutureModal({
       {/* Clean frameless high-contrast header & 15s countdown */}
       <div className="w-full max-w-2xl text-center mb-6">
         <div className="inline-flex items-center gap-1.5 rounded-full bg-purple-500/25 px-3.5 py-1 text-xs font-extrabold text-fuchsia-200 border border-fuchsia-300/40 mb-2 shadow">
-          <Sparkles className="w-3.5 h-3.5" /> Lá huyền thoại • Sắp Đặt Tương Lai
+          <Sparkles className="w-3.5 h-3.5" /> Lá huyền thoại • Thao túng
         </div>
 
         <div className="flex items-center justify-center gap-3 mb-1.5">
@@ -1386,14 +1386,6 @@ export function DiscardPickModal({
               <span className="font-display text-lg sm:text-xl text-amber-300 drop-shadow-[0_2px_0_#000]">
                 {hoveredDef.name}
               </span>
-              {hoveredDef.badgeText && (
-                <span
-                  style={{ backgroundColor: hoveredDef.accent }}
-                  className="px-1.5 py-0.5 text-[9.5px] font-black uppercase text-white border border-black shadow"
-                >
-                  {hoveredDef.badgeText}
-                </span>
-              )}
             </div>
             <p className="text-xs sm:text-sm font-medium text-white/95 drop-shadow-[0_2px_4px_rgba(0,0,0,0.95)] mt-0.5 max-w-xl">
               {hoveredDef.description}

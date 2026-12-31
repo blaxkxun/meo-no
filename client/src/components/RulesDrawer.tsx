@@ -42,7 +42,7 @@ export function RulesDrawer({ open, onClose }: RulesDrawerProps) {
               <li>Bấm vào lá bài để chọn (viền sáng nổi bật), rồi <strong>kéo ra giữa bàn</strong> hoặc bấm nút <strong>Đánh bài</strong> trên HUD.</li>
               <li>Bạn có thể đánh bao nhiêu lá tùy thích trước khi <strong>bốc 1 lá</strong> để kết thúc lượt.</li>
               <li>Ai bốc trúng <strong>Mèo Nổ</strong> mà không có lá <strong>Gỡ Bom</strong> (không bị khóa) sẽ bị loại.</li>
-              <li>Sau mọi hành động, luôn có cửa sổ phản ứng <strong>5 giây</strong> (kể cả khi không ai cầm Không Đâu!). Bạn <strong>không thể tự chặn bài của mình</strong>, nhưng có thể dùng <strong>Không Đâu!</strong> để <strong>phản chặn (Yup)</strong> khi bị người khác chặn.</li>
+              <li>Sau mọi hành động, luôn có cửa sổ phản ứng <strong>5 giây</strong> (kể cả khi không ai cầm ĐÉO!). Bạn <strong>không thể tự chặn bài của mình</strong>, nhưng có thể dùng <strong>ĐÉO!</strong> để <strong>phản chặn (Yup)</strong> khi bị người khác chặn.</li>
               <li>Riêng lá <strong>Phản Đòn</strong> cũng là lá phản ứng <strong>trong 5 giây</strong> ngay khi bạn bị Tấn Công (có thể Phản Đòn nối tiếp nhau!).</li>
               <li>Ghép <strong>2 lá Mèo thường giống nhau</strong> cướp ngẫu nhiên 1 lá, <strong>3 lá giống nhau</strong> đoán tên lá, hoặc <strong>5 lá Mèo thường khác nhau</strong> lấy bất kỳ lá nào từ sấp bài bỏ!</li>
               <li>Mỗi lượt có đồng hồ đếm ngược — đánh 1 lá sẽ <strong>reset thời gian</strong>, quá giờ sẽ <strong>tự động bốc bài</strong>.</li>
@@ -69,7 +69,7 @@ export function RulesDrawer({ open, onClose }: RulesDrawerProps) {
                     <div
                       className="h-12 w-12 shrink-0 rounded-xl flex items-center justify-center border"
                       style={{
-                        backgroundColor: def.bgFrom,
+                        background: def.bgGradient ?? `linear-gradient(135deg, ${def.bgFrom}, ${def.bgTo})`,
                         borderColor: def.border,
                       }}
                     >

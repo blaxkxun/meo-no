@@ -650,7 +650,7 @@ export class MeoNoRoom {
       }
     }
     if (unlocked > 0) {
-      this.addLog(`Đã gỡ khóa ${unlocked} lá bài bị Quấy Rối trên tay ${player.name}.`, 'info');
+      this.addLog(`Đã gỡ khóa ${unlocked} lá bài bị Lock trên tay ${player.name}.`, 'info');
     }
   }
 
@@ -743,7 +743,7 @@ export class MeoNoRoom {
     const validCards = cards as CardInstance[];
 
     if (validCards.some((c) => c.locked)) {
-      return { ok: false, error: 'Lá bài đang bị Quấy Rối (khóa) — hãy bốc bài để giải khóa!' };
+      return { ok: false, error: 'Lá bài đang bị Lock (khóa) — hãy bốc bài để giải khóa!' };
     }
 
     // === COMBO 5 (5 lá Mèo thường khác nhau -> lấy 1 lá từ sấp bài bỏ) ===
@@ -860,7 +860,7 @@ export class MeoNoRoom {
       return { ok: false, error: 'Lá Gỡ Bom chỉ tự kích hoạt khi bạn bốc trúng Mèo Nổ!' };
     }
     if (card.type === 'NOPE') {
-      return { ok: false, error: 'Chỉ dùng được lá Không Đâu! khi có hành động đang chờ phản ứng!' };
+      return { ok: false, error: 'Chỉ dùng được lá ĐÉO! khi có hành động đang chờ phản ứng!' };
     }
     if (card.type === 'COUNTER') {
       return {
@@ -879,11 +879,11 @@ export class MeoNoRoom {
       const topType = this.getCopyableTopType();
       if (!topType) {
         if (this.discardPile.length === 0) {
-          return { ok: false, error: 'Chưa có lá bài nào ngửa trên sấp bài bỏ để Nhân Bản!' };
+          return { ok: false, error: 'Chưa có lá bài nào ngửa trên sấp bài bỏ để Copy!' };
         }
         const topCard = this.discardPile[this.discardPile.length - 1];
         const rawTop = topCard.copiedType ?? topCard.type;
-        return { ok: false, error: `Không thể Nhân Bản lá ${getCardDef(rawTop).name}!` };
+        return { ok: false, error: `Không thể Copy lá ${getCardDef(rawTop).name}!` };
       }
       effectiveType = topType;
       copiedType = topType;
@@ -941,7 +941,7 @@ export class MeoNoRoom {
       this.showArrow(
         actor.playerId,
         target.playerId,
-        copiedType ? `Nhân Bản: ${effDef.shortName}` : effDef.shortName,
+        copiedType ? `Copy: ${effDef.shortName}` : effDef.shortName,
         effDef.accent
       );
     } else if (effectiveType === 'ATTACK') {
@@ -971,7 +971,7 @@ export class MeoNoRoom {
       const deckArrowMeta: Record<string, { label: string; icon: ArrowIconKind }> = {
         SEE_FUTURE: { label: 'Xem 3 lá đỉnh', icon: 'future' },
         SHORT_FUTURE: { label: 'Xem 1 lá đỉnh', icon: 'future' },
-        ALTER_FUTURE: { label: 'Sắp đặt 5 lá', icon: 'alter' },
+        ALTER_FUTURE: { label: 'Thao túng 5 lá', icon: 'alter' },
         SHUFFLE: { label: 'Xào sấp bài', icon: 'shuffle' },
         DRAW_BOTTOM: { label: 'Bốc đáy', icon: 'draw' },
         DRAW_RANDOM: { label: 'Bốc ngẫu nhiên', icon: 'draw' },
@@ -982,7 +982,7 @@ export class MeoNoRoom {
         this.showArrow(
           actor.playerId,
           '__deck__',
-          copiedType ? `Nhân Bản: ${meta.label}` : meta.label,
+          copiedType ? `Copy: ${meta.label}` : meta.label,
           effDef.accent,
           2800,
           meta.icon
@@ -1008,7 +1008,7 @@ export class MeoNoRoom {
     };
 
     const actionDesc = copiedType
-      ? `${actor.name} đánh Nhân Bản → sao chép [${effDef.name}]`
+      ? `${actor.name} đánh Copy → sao chép [${effDef.name}]`
       : `${actor.name} đánh [${effDef.name}]`;
     this.addLog(
       resolvedTarget ? `${actionDesc} nhắm vào ${resolvedTarget.name}.` : `${actionDesc}.`,
@@ -1070,21 +1070,21 @@ export class MeoNoRoom {
       return { ok: false, error: 'Hiện không có hành động nào để chặn!' };
     }
     const player = this.getPlayer(playerId);
-    if (!player || !player.alive) return { ok: false, error: 'Bạn không thể dùng Không Đâu!!' };
+    if (!player || !player.alive) return { ok: false, error: 'Bạn không thể dùng ĐÉO!!' };
 
     if (!canPlayerPlayNope(this.pendingAction, playerId)) {
       if (this.pendingAction.nopeCount % 2 === 0 && this.pendingAction.actorId === playerId) {
         return {
           ok: false,
-          error: 'Không thể dùng Không Đâu! lên chính lá bài của mình (chỉ dùng để phản chặn khi bị người khác Nope)!',
+          error: 'Không thể dùng ĐÉO! lên chính lá bài của mình (chỉ dùng để phản chặn khi bị người khác chặn)!',
         };
       }
-      return { ok: false, error: 'Bạn không thể tự chặn lá Không Đâu! vừa đánh của chính mình!' };
+      return { ok: false, error: 'Bạn không thể tự chặn lá ĐÉO! vừa đánh của chính mình!' };
     }
 
     const nopeCard = player.hand.find((c) => c.type === 'NOPE' && !c.locked);
     if (!nopeCard) {
-      return { ok: false, error: 'Bạn không có lá Không Đâu! (hoặc lá đang bị khóa)!' };
+      return { ok: false, error: 'Bạn không có lá ĐÉO! (hoặc lá đang bị khóa)!' };
     }
 
     this.removeCardsFromHand(player, [nopeCard.id]);
@@ -1099,8 +1099,8 @@ export class MeoNoRoom {
     const isNegated = this.pendingAction.nopeCount % 2 === 1;
     this.addLog(
       isNegated
-        ? `🚫 ${player.name} đánh [KHÔNG ĐÂU!] — chặn hành động của ${this.pendingAction.actorName}!`
-        : `✅ ${player.name} đánh [KHÔNG ĐÂU!] đè lên — thành CHO PHÉP (YUP)!`,
+        ? `🚫 ${player.name} đánh [ĐÉO!] — chặn hành động của ${this.pendingAction.actorName}!`
+        : `✅ ${player.name} đánh [ĐÉO!] đè lên — thành CHO PHÉP (YUP)!`,
       'nope'
     );
 
@@ -1109,7 +1109,7 @@ export class MeoNoRoom {
       this.showArrow(
         player.playerId,
         actor.playerId,
-        isNegated ? 'KHÔNG ĐÂU!' : 'PHẢN CHẶN!',
+        isNegated ? 'ĐÉO!' : 'PHẢN CHẶN!',
         '#3b82f6',
         1800
       );
@@ -1482,12 +1482,12 @@ export class MeoNoRoom {
           );
         } else {
           actor.peekData = {
-            title: 'Tương Lai Gần (1 lá trên cùng)',
+            title: 'Soi 1 (1 lá trên cùng)',
             cards: peekCards,
             openedAt: Date.now(),
           };
         }
-        this.addLog(`👁️ ${actor.name} lén nhìn 1 lá trên cùng (Tương Lai Gần).`, 'expansion');
+        this.addLog(`👁️ ${actor.name} lén nhìn 1 lá trên cùng (Soi 1).`, 'expansion');
         break;
       }
 
@@ -1500,7 +1500,7 @@ export class MeoNoRoom {
           );
         } else {
           actor.peekData = {
-            title: 'Nhìn Tương Lai (3 lá trên cùng)',
+            title: 'Soi 3 (3 lá trên cùng)',
             cards: peekCards,
             openedAt: Date.now(),
           };
@@ -1531,7 +1531,7 @@ export class MeoNoRoom {
           }, alterWindowSec * 1000);
         }
         this.addLog(
-          `✨ ${actor.name} thi triển [Sắp Đặt Tương Lai] (${topCards.length} lá trên cùng — tối đa 15s)!`,
+          `✨ ${actor.name} thi triển [Thao túng] (${topCards.length} lá trên cùng — tối đa 15s)!`,
           'expansion'
         );
         break;
@@ -1613,7 +1613,7 @@ export class MeoNoRoom {
               2800
             );
             this.addLog(
-              `👹 ${actor.name} thả yêu tinh Quấy Rối — khóa ngẫu nhiên ${chosen.length} lá trên tay ${target.name} (mở khi bốc bài)!`,
+              `👹 ${actor.name} dùng Lock — khóa ngẫu nhiên ${chosen.length} lá trên tay ${target.name} (mở khi bốc bài)!`,
               'expansion'
             );
           }
@@ -1682,13 +1682,13 @@ export class MeoNoRoom {
         if (collectedCount > 0) {
           actor.hand = sortHandCards(actor.hand);
           this.addLog(
-            `👑 [Siêu Mèo Thường] thu hoạch ${collectedCount} lá Mèo thường về tay ${actor.name}: ${donors.join(', ')}!`,
+            `👑 [Vua mèo] thu hoạch ${collectedCount} lá Mèo thường về tay ${actor.name}: ${donors.join(', ')}!`,
             'success'
           );
           this.emitSfx('steal');
         } else {
           this.addLog(
-            `👑 [Siêu Mèo Thường] đã kích hoạt nhưng không có đối thủ nào cầm lá Mèo thường!`,
+            `👑 [Vua mèo] đã kích hoạt nhưng không có đối thủ nào cầm lá Mèo thường!`,
             'expansion'
           );
         }
@@ -1835,7 +1835,7 @@ export class MeoNoRoom {
     this.unlockAllCards(player);
     this.addLog(
       hasLockedDefuse
-        ? `💥 BÙM!! ${player.name} bốc trúng MÈO NỔ và Gỡ Bom đang bị KHÓA bởi Quấy Rối — BỊ LOẠI!`
+        ? `💥 BÙM!! ${player.name} bốc trúng MÈO NỔ và Gỡ Bom đang bị KHÓA bởi Lock — BỊ LOẠI!`
         : `💥 BÙM!! ${player.name} bốc trúng MÈO NỔ (${sourceLabel}) và KHÔNG có Gỡ Bom — BỊ LOẠI!`,
       'danger'
     );
@@ -2053,7 +2053,7 @@ export class MeoNoRoom {
   ): { ok: boolean; error?: string } {
     const inter = this.interaction;
     if (!inter || inter.type !== 'ALTER_FUTURE' || inter.playerId !== playerId) {
-      return { ok: false, error: 'Không phải lúc Sắp Đặt Tương Lai!' };
+      return { ok: false, error: 'Không phải lúc Thao túng!' };
     }
     const count = inter.cards.length;
     if (orderedCardIds.length !== count) {
