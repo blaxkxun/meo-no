@@ -122,14 +122,14 @@ function scheduleBotTurn(roomCode: string): void {
   const hasBotPending =
     (room.interaction &&
       room.interaction.type !== 'BOMB_DEFUSE' &&
-      room.getPlayer(room.interaction.playerId)?.isBot) ||
+      room.isBotControlled(room.getPlayer(room.interaction.playerId))) ||
     Boolean(
       room.pendingAction &&
         room
           .getLivingPlayers()
           .some(
             (p) =>
-              p.isBot &&
+              room.isBotControlled(p) &&
               !room.pendingAction!.passedPlayerIds.includes(p.playerId) &&
               ((canPlayerPlayCounter(room.pendingAction!, p.playerId) &&
                 p.hand.some((c) => c.type === 'COUNTER' && !c.locked)) ||
@@ -137,7 +137,9 @@ function scheduleBotTurn(roomCode: string): void {
                   p.hand.some((c) => c.type === 'NOPE' && !c.locked)))
           )
     ) ||
-    (!room.interaction && !room.pendingAction && room.getPlayer(room.currentTurnPlayerId)?.isBot);
+    (!room.interaction &&
+      !room.pendingAction &&
+      room.isBotControlled(room.getPlayer(room.currentTurnPlayerId)));
 
   if (!hasBotPending) return;
 
@@ -370,6 +372,13 @@ io.on('connection', (socket) => {
     const ctx = roomManager.getContextBySocket(socket.id);
     if (!ctx) return reply({ ok: false, error: 'Bạn chưa ở trong phòng nào!' });
     reply(ctx.room.sendChat(ctx.playerId, text));
+  });
+
+  socket.on('game:setAfk', (afk, cb) => {
+    const reply = typeof cb === 'function' ? cb : () => undefined;
+    const ctx = roomManager.getContextBySocket(socket.id);
+    if (!ctx) return reply({ ok: false, error: 'Bạn chưa ở trong phòng nào!' });
+    reply(ctx.room.setPlayerAfk(ctx.playerId, Boolean(afk), afk ? 'rời máy' : undefined));
   });
 
   socket.on('disconnect', () => {

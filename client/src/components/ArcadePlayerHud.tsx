@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  Bot,
   Clock,
   Hand,
   Lock,
@@ -390,21 +391,33 @@ export function ArcadePlayerHud({
           {/* Player Info Row: Pixel Avatar, Name, Hand Count, Turn Status & Cartoon Emoji Button */}
           <div className="relative z-30 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
-              <span
-                className={[
-                  'flex h-10 w-10 items-center justify-center rounded-[4px] border-2 p-0.5 shrink-0 shadow-[2px_2px_0_#09090b]',
-                  isMyTurn && me?.alive
-                    ? 'border-emerald-300 ring-2 ring-emerald-400/70'
-                    : 'border-black',
-                ].join(' ')}
-                style={{ backgroundColor: myAvatarBg }}
-              >
-                <PixelAvatar
-                  avatarId={me?.avatarId ?? AVATAR_OPTIONS[0].id}
-                  dead={me ? !me.alive : false}
-                  className="w-8 h-8"
-                />
-              </span>
+              <div className="relative shrink-0">
+                <span
+                  className={[
+                    'flex h-10 w-10 items-center justify-center rounded-[4px] border-2 p-0.5 shadow-[2px_2px_0_#09090b]',
+                    me?.botTakeover
+                      ? 'border-amber-300 ring-2 ring-cyan-400/70'
+                      : isMyTurn && me?.alive
+                        ? 'border-emerald-300 ring-2 ring-emerald-400/70'
+                        : 'border-black',
+                  ].join(' ')}
+                  style={{ backgroundColor: myAvatarBg }}
+                >
+                  <PixelAvatar
+                    avatarId={me?.avatarId ?? AVATAR_OPTIONS[0].id}
+                    dead={me ? !me.alive : false}
+                    className="w-8 h-8"
+                  />
+                </span>
+                {me?.botTakeover && me?.alive && (
+                  <span
+                    title="Bot đang tự động chơi thay bạn"
+                    className="absolute -bottom-1 -right-1 rounded bg-amber-400 p-0.5 text-zinc-950 border border-black shadow animate-pulse"
+                  >
+                    <Bot className="w-3 h-3" />
+                  </span>
+                )}
+              </div>
 
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
@@ -419,6 +432,10 @@ export function ArcadePlayerHud({
                 {me && !me.alive ? (
                   <span className="inline-flex items-center gap-1 rounded-[3px] bg-red-600 px-1.5 py-[1px] text-[9.5px] font-black text-white border border-black mt-0.5">
                     <Skull className="w-2.5 h-2.5" /> ĐÃ BỊ LOẠI
+                  </span>
+                ) : me?.botTakeover ? (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black text-cyan-300 mt-0.5">
+                    <Bot className="w-3 h-3 text-amber-300" /> BOT CHƠI THAY
                   </span>
                 ) : isMyTurn ? (
                   <span className="inline-flex items-center gap-1.5 text-[10.5px] font-black text-emerald-300 mt-0.5">

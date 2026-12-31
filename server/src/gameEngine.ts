@@ -35,6 +35,7 @@ export interface InternalPlayer {
   name: string;
   avatarId: string;
   isBot: boolean;
+  botTakeover: boolean;
   connected: boolean;
   socketId: string | null;
   alive: boolean;
@@ -131,6 +132,7 @@ export class MeoNoRoom {
   private arrowTimer: NodeJS.Timeout | null = null;
   private turnTimer: NodeJS.Timeout | null = null;
   private interactionTimer: NodeJS.Timeout | null = null;
+  private disconnectTakeoverTimers = new Map<string, NodeJS.Timeout>();
   private callbacks: EngineCallbacks;
 
   constructor(
@@ -151,6 +153,7 @@ export class MeoNoRoom {
       name: host.name,
       avatarId: host.avatarId,
       isBot: false,
+      botTakeover: false,
       connected: true,
       socketId,
       alive: true,
@@ -166,6 +169,80 @@ export class MeoNoRoom {
     this.clearArrowTimer();
     this.clearTurnTimer();
     this.clearInteractionTimer();
+    for (const t of this.disconnectTakeoverTimers.values()) {
+      clearTimeout(t);
+    }
+    this.disconnectTakeoverTimers.clear();
+  }
+
+  /** True when a player is either a permanent Bot OR a human temporarily replaced by Bot due to AFK/disconnect. */
+  public isBotControlled(player: InternalPlayer | undefined): boolean {
+    return Boolean(player && (player.isBot || player.botTakeover));
+  }
+
+  private clearDisconnectTakeoverTimer(playerId: string): void {
+    const t = this.disconnectTakeoverTimers.get(playerId);
+    if (t) {
+      clearTimeout(t);
+      this.disconnectTakeoverTimers.delete(playerId);
+    }
+  }
+
+  /**
+   * Switches a human player into or out of temporary Bot AI takeover mode when away/returning.
+   */
+  public setPlayerAfk(
+    playerId: string,
+    afk: boolean,
+    reason?: string
+  ): { ok: boolean; error?: string } {
+    const player = this.getPlayer(playerId);
+    if (!player || player.isBot) {
+      return { ok: false, error: 'Người chơi không hợp lệ!' };
+    }
+    if (this.status !== 'PLAYING' || !player.alive) {
+      player.botTakeover = false;
+      this.clearDisconnectTakeoverTimer(playerId);
+      return { ok: true };
+    }
+
+    this.clearDisconnectTakeoverTimer(playerId);
+
+    if (afk) {
+      if (player.botTakeover) return { ok: true };
+      player.botTakeover = true;
+      player.peekData = null;
+      this.addLog(
+        `🤖 ${player.name} tạm rời máy${reason ? ` (${reason})` : ''} — Bot đã tự động vào chơi thay!`,
+        'info'
+      );
+
+      // If they are currently in BOMB_DEFUSE, speed up defuse to 1.5s for Bot takeover
+      if (
+        this.interaction &&
+        this.interaction.type === 'BOMB_DEFUSE' &&
+        this.interaction.playerId === player.playerId
+      ) {
+        this.clearInteractionTimer();
+        this.interactionTimer = setTimeout(() => {
+          this.useDefuse(player.playerId, true);
+        }, 1500);
+      }
+
+      this.emitState();
+      return { ok: true };
+    }
+
+    // Returning human clicks "Tiếp tục chơi"
+    if (!player.botTakeover) return { ok: true };
+    player.botTakeover = false;
+    this.addLog(`🙋 ${player.name} đã quay lại và tiếp tục chơi thay Bot!`, 'success');
+
+    if (this.currentTurnPlayerId === player.playerId && !this.isBusy() && !this.turnTimer) {
+      this.resetTurnTimer();
+    }
+    this.emitState();
+    return { ok: true };
   }
 
   private clearInteractionTimer(): void {
@@ -229,6 +306,15 @@ export class MeoNoRoom {
       this.resetTurnTimer();
       this.emitState();
       return;
+    }
+
+    // Auto-enable Bot takeover when a human player times out their turn (AFK detection!)
+    if (!player.isBot && !player.botTakeover) {
+      player.botTakeover = true;
+      this.addLog(
+        `🤖 ${player.name} hết giờ (rời máy) — Bot sẽ tạm chơi thay cho tới khi quay lại!`,
+        'info'
+      );
     }
 
     this.addLog(`⏰ Hết giờ! ${player.name} tự động bốc 1 lá.`, 'danger');
@@ -397,6 +483,7 @@ export class MeoNoRoom {
   public addOrReconnectPlayer(identity: PlayerIdentity, socketId: string): { ok: boolean; error?: string } {
     const existing = this.getPlayer(identity.playerId);
     if (existing) {
+      this.clearDisconnectTakeoverTimer(existing.playerId);
       existing.connected = true;
       existing.socketId = socketId;
       existing.name = identity.name;
@@ -418,6 +505,7 @@ export class MeoNoRoom {
       name: identity.name,
       avatarId: identity.avatarId,
       isBot: false,
+      botTakeover: false,
       connected: true,
       socketId,
       alive: true,
@@ -444,6 +532,20 @@ export class MeoNoRoom {
     player.connected = false;
     player.socketId = null;
     this.addLog(`${player.name} tạm mất kết nối.`, 'info');
+
+    // If disconnected mid-match, gracefully hand control to Bot after a 6s reconnect grace period
+    if (this.status === 'PLAYING' && !player.isBot && player.alive && !player.botTakeover) {
+      this.clearDisconnectTakeoverTimer(player.playerId);
+      const tid = setTimeout(() => {
+        this.disconnectTakeoverTimers.delete(player.playerId);
+        const latest = this.getPlayer(player.playerId);
+        if (latest && !latest.connected && latest.alive && this.status === 'PLAYING') {
+          this.setPlayerAfk(latest.playerId, true, 'mất kết nối');
+        }
+      }, 6000);
+      this.disconnectTakeoverTimers.set(player.playerId, tid);
+    }
+
     this.emitState();
   }
 
@@ -513,6 +615,7 @@ export class MeoNoRoom {
       name: botName,
       avatarId,
       isBot: true,
+      botTakeover: false,
       connected: true,
       socketId: null,
       alive: true,
@@ -549,6 +652,10 @@ export class MeoNoRoom {
     this.clearArrowTimer();
     this.clearTurnTimer();
     this.clearInteractionTimer();
+    for (const t of this.disconnectTakeoverTimers.values()) {
+      clearTimeout(t);
+    }
+    this.disconnectTakeoverTimers.clear();
     this.matchId = uid('m');
     this.pendingAction = null;
     this.interaction = null;
@@ -578,6 +685,7 @@ export class MeoNoRoom {
     for (let i = 0; i < playerCount; i++) {
       const p = this.players[i];
       p.alive = true;
+      p.botTakeover = false;
       p.seat = i;
       p.peekData = null;
       p.hand = [makeCard('DEFUSE')];
@@ -1299,7 +1407,7 @@ export class MeoNoRoom {
           endsAt: Date.now() + pickWindowSec * 1000,
           durationSeconds: pickWindowSec,
         };
-        if (!actor.isBot) {
+        if (!this.isBotControlled(actor)) {
           this.interactionTimer = setTimeout(() => {
             const fallback = eligible[crypto.randomInt(0, eligible.length)];
             if (fallback) {
@@ -1493,7 +1601,7 @@ export class MeoNoRoom {
 
       case 'SHORT_FUTURE': {
         const peekCards = this.deck.slice(0, 1).map((c) => ({ ...c }));
-        if (actor.isBot) {
+        if (this.isBotControlled(actor)) {
           this.botKnownTopCards.set(
             actor.playerId,
             peekCards.map((c) => c.type)
@@ -1511,7 +1619,7 @@ export class MeoNoRoom {
 
       case 'SEE_FUTURE': {
         const peekCards = this.deck.slice(0, 3).map((c) => ({ ...c }));
-        if (actor.isBot) {
+        if (this.isBotControlled(actor)) {
           this.botKnownTopCards.set(
             actor.playerId,
             peekCards.map((c) => c.type)
@@ -1539,7 +1647,7 @@ export class MeoNoRoom {
           endsAt: Date.now() + alterWindowSec * 1000,
           durationSeconds: alterWindowSec,
         };
-        if (!actor.isBot) {
+        if (!this.isBotControlled(actor)) {
           this.interactionTimer = setTimeout(() => {
             this.alterFutureConfirm(
               actor.playerId,
@@ -1595,7 +1703,7 @@ export class MeoNoRoom {
               endsAt: Date.now() + favorWindowSec * 1000,
               durationSeconds: favorWindowSec,
             };
-            if (!target.isBot) {
+            if (!this.isBotControlled(target)) {
               this.interactionTimer = setTimeout(() => {
                 const pickId = unlockedIds[crypto.randomInt(0, unlockedIds.length)];
                 this.favorGive(target.playerId, pickId, true);
@@ -1744,7 +1852,7 @@ export class MeoNoRoom {
           durationSeconds: pickWindowSec,
         };
 
-        if (!actor.isBot) {
+        if (!this.isBotControlled(actor)) {
           this.interactionTimer = setTimeout(() => {
             const p = this.getPlayer(actor.playerId);
             if (!p || p.hand.length === 0) return;
@@ -1837,8 +1945,8 @@ export class MeoNoRoom {
       );
       this.emitSfx('bomb_drawn');
 
-      // Bot AI waits 2 seconds before playing Defuse; human has 5s before auto-defuse
-      const delayMs = player.isBot ? 2000 : defuseWindowSec * 1000;
+      // Bot AI (including Bot takeover) waits 2 seconds before playing Defuse; human has 5s before auto-defuse
+      const delayMs = this.isBotControlled(player) ? 2000 : defuseWindowSec * 1000;
       this.interactionTimer = setTimeout(() => {
         this.useDefuse(player.playerId, true);
       }, delayMs);
@@ -1990,7 +2098,7 @@ export class MeoNoRoom {
     });
     this.emitSfx('defuse');
 
-    if (player.isBot) {
+    if (this.isBotControlled(player)) {
       this.addLog(`🛡️ ${player.name} đã tung lá [Gỡ Bom] thành công!`, 'success');
     } else if (isAuto) {
       this.addLog(`⏰ Hết 5s — tự động đánh lá [Gỡ Bom] cứu ${player.name}!`, 'success');
@@ -2008,7 +2116,7 @@ export class MeoNoRoom {
     };
 
     // Max 15s to reinsert bomb; if expired, auto-insert at top (position 0)
-    if (!player.isBot) {
+    if (!this.isBotControlled(player)) {
       this.interactionTimer = setTimeout(() => {
         this.defuseInsert(player.playerId, 0, true);
       }, insertWindowSec * 1000);
@@ -2094,7 +2202,7 @@ export class MeoNoRoom {
     }
     this.clearBotMemory();
     const player = this.getPlayer(playerId);
-    if (player?.isBot) {
+    if (this.isBotControlled(player)) {
       this.botKnownTopCards.set(
         playerId,
         reordered.map((c) => c.type)
@@ -2162,7 +2270,7 @@ export class MeoNoRoom {
       durationSeconds: insertWindowSec,
     };
 
-    if (!player.isBot) {
+    if (!this.isBotControlled(player)) {
       this.interactionTimer = setTimeout(() => {
         this.bargainInsert(player.playerId, 0, true);
       }, insertWindowSec * 1000);
@@ -2315,6 +2423,7 @@ export class MeoNoRoom {
       name: p.name,
       avatarId: p.avatarId,
       isBot: p.isBot,
+      botTakeover: p.botTakeover,
       isHost: p.playerId === this.hostId,
       connected: p.connected,
       alive: p.alive,

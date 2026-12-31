@@ -145,13 +145,13 @@ export function LobbyView({
           </div>
           <div>
             <div className="font-display text-lg sm:text-xl tracking-wide text-amber-100 leading-none">
-              MÈO NỔ
+              Board game thử nghiệm nội bộ
             </div>
             <div className="text-[11px] font-semibold text-amber-200/70 flex items-center gap-1.5 mt-0.5">
               <span
                 className={`inline-block h-2 w-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`}
               />
-              {connected ? 'Sẵn sàng kết nối' : 'Đang kết nối máy chủ...'}
+              {connected ? 'Mèo Nổ • Sẵn sàng kết nối' : 'Đang kết nối máy chủ...'}
             </div>
           </div>
         </div>
@@ -204,10 +204,10 @@ export function LobbyView({
                 <Sparkles className="w-3.5 h-3.5" />
                 Tiêu Chuẩn + {EXPANSION_CARD_TYPES.length} Lá Mở Rộng Việt Hóa
               </span>
-              <h1 className="font-display text-4xl sm:text-5xl text-amber-50 leading-tight drop-shadow-[0_4px_0_rgba(0,0,0,0.65)]">
-                Đấu Bài Mèo Nổ
+              <h1 className="font-display text-3xl sm:text-5xl text-amber-50 leading-tight drop-shadow-[0_4px_0_rgba(0,0,0,0.65)]">
+                Board game
                 <span className="block bg-gradient-to-r from-amber-300 via-orange-400 to-rose-400 bg-clip-text text-transparent">
-                  Căng Não & Cực Vui!
+                  thử nghiệm nội bộ
                 </span>
               </h1>
               <p className="mt-3 text-sm sm:text-base text-amber-100/75 max-w-md leading-relaxed">

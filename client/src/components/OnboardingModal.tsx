@@ -55,8 +55,8 @@ export function OnboardingModal({
                 ? 'Chỉnh sửa hồ sơ'
                 : 'Không cần đăng nhập'}
           </span>
-          <h1 className="font-display text-3xl sm:text-4xl text-amber-100 tracking-wide drop-shadow">
-            MÈO NỔ
+          <h1 className="font-display text-2xl sm:text-3xl text-amber-100 tracking-wide drop-shadow">
+            Board game thử nghiệm nội bộ
           </h1>
           <p className="mt-2 text-sm text-amber-100/75">
             {isEditing

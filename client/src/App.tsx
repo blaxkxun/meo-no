@@ -398,6 +398,12 @@ export function App() {
     });
   };
 
+  const handleSetAfk = (afk: boolean) => {
+    getSocket().emit('game:setAfk', afk, (res) => {
+      if (res && !res.ok) showError(res.error, true);
+    });
+  };
+
   return (
     <>
       {!identity ? (
@@ -438,6 +444,7 @@ export function App() {
           onHoverTarget={handleHoverTarget}
           onSendEmoji={handleSendEmoji}
           onSendChat={handleSendChat}
+          onSetAfk={handleSetAfk}
           onLocalError={(msg) => setErrorMsg(msg)}
           onClearError={() => setErrorMsg(null)}
         />

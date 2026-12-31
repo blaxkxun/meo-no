@@ -20,11 +20,11 @@ function pickRandom<T>(arr: T[]): T | undefined {
 export function runBotStep(room: MeoNoRoom): boolean {
   if (room.status !== 'PLAYING') return false;
 
-  // 1. Handle active interaction prompts belonging to a bot
+  // 1. Handle active interaction prompts belonging to a bot (or AFK human under bot takeover)
   if (room.interaction) {
     const inter = room.interaction;
     const bot = room.getPlayer(inter.playerId);
-    if (!bot || !bot.isBot || !bot.alive) return false;
+    if (!bot || !room.isBotControlled(bot) || !bot.alive) return false;
 
     // BOMB_DEFUSE for bots is handled by the exact 2s timer inside MeoNoRoom
     if (inter.type === 'BOMB_DEFUSE') {
@@ -121,7 +121,7 @@ export function runBotStep(room: MeoNoRoom): boolean {
   if (room.pendingAction) {
     const pending = room.pendingAction;
     for (const bot of room.getLivingPlayers()) {
-      if (!bot.isBot) continue;
+      if (!room.isBotControlled(bot)) continue;
       if (pending.passedPlayerIds.includes(bot.playerId)) continue;
 
       // Priority 1: React with COUNTER within 5s when attacked!
@@ -166,7 +166,7 @@ export function runBotStep(room: MeoNoRoom): boolean {
 
   // 3. Normal turn decision for current bot
   const bot = room.getPlayer(room.currentTurnPlayerId);
-  if (!bot || !bot.isBot || !bot.alive) return false;
+  if (!bot || !room.isBotControlled(bot) || !bot.alive) return false;
 
   const known = room.botKnownTopCards.get(bot.playerId) ?? [];
   const topIsBomb = known[0] === 'EXPLODING_KITTEN';

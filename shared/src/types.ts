@@ -25,6 +25,8 @@ export interface PublicPlayer {
   name: string;
   avatarId: string;
   isBot: boolean;
+  /** True when a human player is away/disconnected and Bot AI is temporarily playing for them. */
+  botTakeover?: boolean;
   isHost: boolean;
   connected: boolean;
   alive: boolean;
@@ -350,6 +352,10 @@ export interface ClientToServerEvents {
   'game:emoji': (emoji: string) => void;
   'game:chat': (
     text: string,
+    cb?: (res: { ok: boolean; error?: string }) => void
+  ) => void;
+  'game:setAfk': (
+    afk: boolean,
     cb?: (res: { ok: boolean; error?: string }) => void
   ) => void;
 }

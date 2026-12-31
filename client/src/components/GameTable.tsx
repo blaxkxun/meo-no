@@ -7,6 +7,7 @@ import {
   History,
   Lock,
   LogOut,
+  Play,
   RotateCcw,
   ScrollText,
   ShieldAlert,
@@ -100,6 +101,7 @@ interface GameTableProps {
   onHoverTarget: (targetId: string | null, label?: string) => void;
   onSendEmoji: (emoji: string) => void;
   onSendChat: (text: string) => void;
+  onSetAfk: (afk: boolean) => void;
   onLocalError: (msg: string) => void;
   onClearError: () => void;
 }
@@ -219,6 +221,7 @@ export function GameTable({
   onHoverTarget,
   onSendEmoji,
   onSendChat,
+  onSetAfk,
   onLocalError,
   onClearError,
 }: GameTableProps) {
@@ -292,10 +295,14 @@ export function GameTable({
   const processedEmojiIdsRef = useRef<Set<string>>(new Set());
 
   const me = game.players.find((p) => p.playerId === game.myPlayerId);
-  const isMyTurn = game.currentTurnPlayerId === game.myPlayerId && Boolean(me?.alive);
+  const isMyBotTakeover = Boolean(me?.botTakeover && me?.alive && game.status === 'PLAYING');
+  const isMyTurn =
+    game.currentTurnPlayerId === game.myPlayerId && Boolean(me?.alive) && !isMyBotTakeover;
   const isBusy = game.pendingAction !== null || game.interaction !== null;
   const isMyBombDefuse =
-    game.interaction?.type === 'BOMB_DEFUSE' && game.interaction.playerId === game.myPlayerId;
+    !isMyBotTakeover &&
+    game.interaction?.type === 'BOMB_DEFUSE' &&
+    game.interaction.playerId === game.myPlayerId;
   const isHost = game.hostId === game.myPlayerId;
   const currentTurnPlayer = game.players.find((p) => p.playerId === game.currentTurnPlayerId);
 
@@ -315,6 +322,64 @@ export function GameTable({
     const tid = window.setTimeout(() => setStarterBanner(null), 2100);
     return () => window.clearTimeout(tid);
   }, [starterBanner]);
+
+  // Auto-detect when player steps away (tab hidden >= 15s OR idle >= 40s with no mouse/key/touch input)
+  // so Bot AI smoothly takes over until the player clicks "Tiếp tục chơi"
+  const onSetAfkRef = useRef(onSetAfk);
+  onSetAfkRef.current = onSetAfk;
+  useEffect(() => {
+    if (game.status !== 'PLAYING' || !me?.alive || me.botTakeover) return;
+
+    let lastActiveAt = Date.now();
+    let hiddenSince: number | null = document.hidden ? Date.now() : null;
+    let lastMoveStamp = 0;
+    let triggered = false;
+
+    const markActive = () => {
+      lastActiveAt = Date.now();
+    };
+    const onMove = () => {
+      const now = Date.now();
+      if (now - lastMoveStamp > 1000) {
+        lastMoveStamp = now;
+        lastActiveAt = now;
+      }
+    };
+    const onVisChange = () => {
+      if (document.hidden) {
+        hiddenSince = Date.now();
+      } else {
+        hiddenSince = null;
+        lastActiveAt = Date.now();
+      }
+    };
+
+    window.addEventListener('pointerdown', markActive, { passive: true });
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('keydown', markActive);
+    window.addEventListener('touchstart', markActive, { passive: true });
+    document.addEventListener('visibilitychange', onVisChange);
+
+    const checkInterval = window.setInterval(() => {
+      if (triggered) return;
+      const now = Date.now();
+      const hiddenTooLong = hiddenSince !== null && now - hiddenSince >= 15_000;
+      const idleTooLong = now - lastActiveAt >= 40_000;
+      if (hiddenTooLong || idleTooLong) {
+        triggered = true;
+        onSetAfkRef.current(true);
+      }
+    }, 1500);
+
+    return () => {
+      window.clearInterval(checkInterval);
+      window.removeEventListener('pointerdown', markActive);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('keydown', markActive);
+      window.removeEventListener('touchstart', markActive);
+      document.removeEventListener('visibilitychange', onVisChange);
+    };
+  }, [game.status, me?.alive, me?.botTakeover]);
 
   // Sync custom Target Crosshair cursor whenever player is picking a target or dragging over a target seat
   const isTargetCursorActive = Boolean(choosingTarget || dragOverOppId);
@@ -2404,6 +2469,13 @@ export function GameTable({
                       >
                         <Bot className="w-3 h-3" />
                       </span>
+                    ) : opp.botTakeover && opp.alive ? (
+                      <span
+                        title={`${opp.name} đang rời máy — Bot đang tự động chơi thay`}
+                        className="absolute -bottom-1 -right-1 rounded-md bg-amber-400 p-0.5 text-zinc-950 border border-black shadow animate-pulse"
+                      >
+                        <Bot className="w-3 h-3" />
+                      </span>
                     ) : (
                       <span
                         title={opp.connected ? 'Trực tuyến' : 'Mất kết nối'}
@@ -2447,6 +2519,17 @@ export function GameTable({
                           >
                             <Lock className="w-2.5 h-2.5" />
                             {opp.lockedCount} khóa
+                          </span>
+                        )}
+
+                        {/* Small Bot-Takeover Pill when human opponent is away */}
+                        {!opp.isBot && opp.botTakeover && (
+                          <span
+                            title="Người chơi đang rời máy — Bot đang chơi hộ"
+                            className="inline-flex items-center gap-0.5 rounded-md bg-amber-400/20 px-1.5 py-0.5 text-[9.5px] font-black text-amber-300 border border-amber-400/50"
+                          >
+                            <Bot className="w-2.5 h-2.5" />
+                            Bot thay
                           </span>
                         )}
                       </div>
@@ -2862,8 +2945,36 @@ export function GameTable({
         </div>
       )}
 
+      {/* === AFK BOT-TAKEOVER RESUME BANNER (Lets returning player reclaim control from Bot!) === */}
+      {isMyBotTakeover && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="fixed bottom-12 left-1/2 -translate-x-1/2 z-[48] w-[92%] max-w-md cat-pixel-popover px-4 py-3.5 text-center"
+        >
+          <div className="cat-pixel-well px-3.5 py-3 flex flex-col items-center gap-2.5">
+            <div className="inline-flex items-center gap-2 text-amber-300 font-display text-lg leading-tight">
+              <span className="flex h-7 w-7 items-center justify-center rounded-[4px] bg-amber-400 text-zinc-950 border-2 border-black shadow animate-pulse">
+                <Bot className="w-4 h-4" />
+              </span>
+              <span>Bot đang chơi thay bạn!</span>
+            </div>
+            <p className="text-xs font-semibold text-amber-100/80 leading-snug">
+              Hệ thống phát hiện bạn vừa rời máy nên đã tự động cho Bot chơi hộ để không làm gián đoạn ván đấu.
+            </p>
+            <button
+              type="button"
+              onClick={() => onSetAfk(false)}
+              className="cat-pixel-btn inline-flex items-center justify-center gap-2 bg-emerald-400 px-6 py-2.5 text-sm font-black uppercase tracking-wide text-emerald-950 cursor-pointer"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              Tiếp tục chơi
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* === PRIVATE & INTERACTION MODALS === */}
-      {game.peekData && (
+      {!isMyBotTakeover && game.peekData && (
         <PeekModal
           title={game.peekData.title}
           cards={game.peekData.cards}
@@ -2871,7 +2982,9 @@ export function GameTable({
         />
       )}
 
-      {game.interaction?.type === 'ALTER_FUTURE' && game.interaction.playerId === game.myPlayerId && (
+      {!isMyBotTakeover &&
+        game.interaction?.type === 'ALTER_FUTURE' &&
+        game.interaction.playerId === game.myPlayerId && (
         <AlterFutureModal
           cards={game.interaction.cards}
           endsAt={game.interaction.endsAt}
@@ -2880,7 +2993,9 @@ export function GameTable({
         />
       )}
 
-      {game.interaction?.type === 'DEFUSE_INSERT' && game.interaction.playerId === game.myPlayerId && (
+      {!isMyBotTakeover &&
+        game.interaction?.type === 'DEFUSE_INSERT' &&
+        game.interaction.playerId === game.myPlayerId && (
         <DefuseInsertModal
           deckSize={game.interaction.deckSize}
           endsAt={game.interaction.endsAt}
@@ -2889,14 +3004,18 @@ export function GameTable({
         />
       )}
 
-      {game.interaction?.type === 'DRAW_RANDOM' && game.interaction.playerId === game.myPlayerId && (
+      {!isMyBotTakeover &&
+        game.interaction?.type === 'DRAW_RANDOM' &&
+        game.interaction.playerId === game.myPlayerId && (
         <DrawRandomModal
           deckSize={game.interaction.deckSize}
           onPick={onDrawRandomPick}
         />
       )}
 
-      {game.interaction?.type === 'FAVOR_GIVE' && game.interaction.playerId === game.myPlayerId && (
+      {!isMyBotTakeover &&
+        game.interaction?.type === 'FAVOR_GIVE' &&
+        game.interaction.playerId === game.myPlayerId && (
         <FavorGiveModal
           requesterName={game.interaction.requesterName}
           myHand={sortedHand}
@@ -2907,7 +3026,9 @@ export function GameTable({
         />
       )}
 
-      {game.interaction?.type === 'BARGAIN_PICK' && game.interaction.playerId === game.myPlayerId && (
+      {!isMyBotTakeover &&
+        game.interaction?.type === 'BARGAIN_PICK' &&
+        game.interaction.playerId === game.myPlayerId && (
         <BargainPickModal
           myHand={sortedHand}
           drawnCards={game.interaction.drawnCards}
@@ -2917,7 +3038,9 @@ export function GameTable({
         />
       )}
 
-      {game.interaction?.type === 'BARGAIN_INSERT' && game.interaction.playerId === game.myPlayerId && (
+      {!isMyBotTakeover &&
+        game.interaction?.type === 'BARGAIN_INSERT' &&
+        game.interaction.playerId === game.myPlayerId && (
         <BargainInsertModal
           chosenCard={game.interaction.chosenCard}
           deckSize={game.interaction.deckSize}
@@ -2927,7 +3050,9 @@ export function GameTable({
         />
       )}
 
-      {game.interaction?.type === 'DISCARD_PICK' && game.interaction.playerId === game.myPlayerId && (
+      {!isMyBotTakeover &&
+        game.interaction?.type === 'DISCARD_PICK' &&
+        game.interaction.playerId === game.myPlayerId && (
         <DiscardPickModal
           cards={game.interaction.discardCards}
           endsAt={game.interaction.endsAt}
